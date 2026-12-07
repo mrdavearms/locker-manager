@@ -293,6 +293,25 @@ is disabled in a development build and says so. End-to-end tests drive the BUILT
   in uuid's v3, v5 and v6 when a buffer is passed; exceljs only calls `v4()` with no buffer,
   so it cannot be reached. The only "fix" offered is exceljs 3.4.0, years older. Re-check
   after each exceljs bump (18 Oct 2026).
+- Dependabot flags glob 7.2.3 (moderate, absolute `ignore` pattern bypassed when the folder
+  name has braces) through exceljs's archiver and unzipper. exceljs only appends entries
+  to a zip and reads one with `unzip.Parse`; it never calls glob, and neither does our code.
+  The fix is glob 14, which exceljs cannot take. Re-check after each exceljs bump (8 Dec 2026).
+- Build-machine only, through electron-builder, eslint or electron's own installer, never
+  inside the shipped app: tar below 8.0.2 (high, harmful archives), cross-spawn below 7.1.1
+  (Windows command injection), minimatch below 11.0.8, undici below 6.29.1 and 7.30.1, and
+  fast-uri below 3.1.9. They handle only our own files and npm and GitHub downloads. The
+  fixes need major versions those tools do not accept yet. Re-check after each
+  electron-builder or electron bump (8 Dec 2026).
+- registration-service: glob 10.5.0 and minimatch 9.0.9 come with firebase-admin's
+  optional Google Cloud libraries (rimraf) and are never called with any input from a
+  registration. The fixes are major versions firebase-admin does not accept (8 Dec 2026).
+- registration-service: nodemailer 8.0.11 has 15 alerts (fixed in 10.1.4, two major
+  versions on). Every address is checked by Zod's strict `.email()` (no quotes, comments,
+  angle brackets or semicolons, at most 200 characters) before nodemailer sees it, the
+  service sends only to Gmail over TLS, and it never uses `raw`, DKIM, file or URL content.
+  None of the flaws can be reached. Upgrade to nodemailer 10 as its own change, with a
+  real test email, not as an alert fix (8 Dec 2026).
 - The renderer bundle is about 765 kB, minified (`build.minify` in electron.vite.config.ts;
   electron-vite stopped minifying by default and it reached 1.7 MB before 24 Oct 2026).
   Loaded from disk inside Electron this is instant; look at it only if start-up ever feels slow.
