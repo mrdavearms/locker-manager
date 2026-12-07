@@ -136,7 +136,23 @@ make_version "$NEXT"
 offer "$NEXT"
 python3 -m http.server "$PORT" --bind 127.0.0.1 --directory "$WORK/feed" >/dev/null 2>&1 &
 SERVER=$!
-sleep 1
+# The feed must come from this server. If another program already holds the port, it
+# answers instead and the copy reports a strange update error much later (a Redaction
+# Tool backend on 8765 did this, 8 Dec 2026). Fetch the feed and compare it.
+served=""
+for _ in $(seq 1 10); do
+  if curl -fsS -o "$WORK/served.yml" "http://127.0.0.1:$PORT/latest-mac.yml" 2>/dev/null \
+    && cmp -s "$WORK/served.yml" "$WORK/feed/latest-mac.yml"; then
+    served=yes
+    break
+  fi
+  kill -0 "$SERVER" 2>/dev/null || break
+  sleep 1
+done
+if [ -z "$served" ]; then
+  owner=$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null | awk 'NR == 2 { print $1 " (pid " $2 ")" }')
+  fail "port $PORT is in use by ${owner:-another program}, so the proof's update server could not start. Close it, or run again with ONWARD_PORT set to a free port."
+fi
 
 if [ "$TWO" = 1 ]; then
   "$EXE" --self-test --user-data-dir="$WORK/self-test" || fail "$NEW failed its self-test"
