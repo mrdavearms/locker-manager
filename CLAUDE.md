@@ -418,6 +418,11 @@ All data reads and writes from the window go through ONE channel, `rpc`:
   are unaffected; the labels e2e test allows 0.15 mm on page size and checks text positions.
 - `scripts/release.sh` stops if CI fails. Do not pipe it through `tail` in the background:
   the pipe hides its exit status.
+- The Mac proof (`npm run proof:mac`) serves its update feed on port 8765. Dave's Redaction
+  Tool backend also listens on 8765; run `ONWARD_PORT=8799 scripts/release.sh X.Y.Z` while it
+  is open. The proof now stops at once and names the program holding the port (8 Dec 2026).
+- A push made while GitHub Actions is down may never start CI, and release.sh then stops
+  before tagging. Push a new small commit once Actions is back (githubstatus.com).
 - Node's `TextDecoder('windows-1252')` is really Latin-1: it turns Excel's curly apostrophe
   (0x92) into a control character. `src/main/import/decode.ts` maps 0x80 to 0x9F by hand.
 - Year levels are stored as plain text numbers ("7"), never "Year 7"; screens add the
