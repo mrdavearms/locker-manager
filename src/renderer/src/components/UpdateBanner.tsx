@@ -103,6 +103,31 @@ export function UpdateBanner({ status }: Props): React.JSX.Element | null {
         </div>
       )
     case 'error':
+      if (!status.manual && status.staleSince) {
+        // Automatic checks have failed for 30 days or more (src/main/update/lastCheck.ts).
+        const since = new Date(status.staleSince).toLocaleDateString('en-AU', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        })
+        return (
+          <div role="status" className={tone('warn')} data-testid="update-banner">
+            <AlertTriangle size={18} />
+            <span className="flex-1">
+              Locker Manager has not been able to check for updates since {since}, so this copy may
+              be out of date. Your school’s network may be blocking GitHub, where updates come from.
+              Ask your IT team, or install the latest version from the download page.
+            </span>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void window.api.openDownloadPage()}
+            >
+              Open the download page
+            </Button>
+          </div>
+        )
+      }
       if (!status.manual) return null
       return (
         <div role="alert" className={tone('bad')} data-testid="update-banner">

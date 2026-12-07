@@ -14,6 +14,13 @@ import {
   releaseFileUrl,
   releasePageUrl
 } from './policy'
+import {
+  checksStale,
+  noteCheckFailed,
+  noteCheckOk,
+  readCheckRecord,
+  type CheckRecord
+} from './lastCheck'
 import { installMacUpdate, prepareMacUpdate, type MacResult } from './macInstaller'
 
 /** What the platform allows. */
@@ -37,6 +44,13 @@ let macFailed: MacResult | null = null
 let winFailed: string | null = null
 let recordInstall: (version: string) => void = () => undefined
 let installing = false
+/** When an update last reached this computer, and when checks started failing (lastCheck.ts). */
+let checkRecord: CheckRecord = { since: new Date().toISOString() }
+
+/** A check worked: the feed said there is nothing new, or the new version arrived. */
+function checkWorked(): void {
+  checkRecord = noteCheckOk(app.getPath('userData'), new Date())
+}
 
 // An update found by the check at launch installs straight away, before work starts.
 let startup = true
@@ -161,6 +175,7 @@ export function setupUpdater(
     return
   }
 
+  checkRecord = readCheckRecord(app.getPath('userData'), new Date())
   autoUpdater.logger = log
   autoUpdater.allowDowngrade = false
   autoUpdater.fullChangelog = false
@@ -169,6 +184,7 @@ export function setupUpdater(
     setStatus({ state: 'checking', mode, manual: manualCheck })
   })
   autoUpdater.on('update-not-available', (info) => {
+    checkWorked()
     startup = false
     setStatus({
       state: 'up-to-date',
@@ -200,7 +216,12 @@ export function setupUpdater(
       ...(notes !== undefined ? { releaseNotes: notes } : {}),
       ...(info.releaseDate ? { releaseDate: info.releaseDate } : {})
     })
-    if (statusMode !== 'auto') startup = false
+    // When a download follows, the check counts as working only once the download does
+    // (onReady): a school filter can allow github.com but block the download server.
+    if (statusMode !== 'auto') {
+      startup = false
+      checkWorked()
+    }
     if (statusMode === 'auto' && macSelfInstall) void downloadForMac(info)
     else if (statusMode === 'auto') {
       autoUpdater.downloadUpdate().catch((error: unknown) => {
@@ -224,10 +245,21 @@ export function setupUpdater(
     onReady(info.version, releaseNotesText(info))
   })
   autoUpdater.on('error', (error) => {
-    // Quiet unless the operator asked (SPEC.md 9.4): school proxies fail often.
+    // Quiet unless the operator asked (SPEC.md 9.4): school proxies fail often. After
+    // 30 days of failed checks in a row, the window says so (lastCheck.ts).
     log.warn('update check failed', error.message)
     startup = false
-    setStatus({ state: 'error', mode, message: error.message, manual: manualCheck })
+    const now = new Date()
+    checkRecord = noteCheckFailed(app.getPath('userData'), checkRecord, now)
+    const stale = checksStale(checkRecord, now)
+    if (stale) log.warn(`update checks have failed since ${checkRecord.failingSince}`)
+    setStatus({
+      state: 'error',
+      mode,
+      message: error.message,
+      manual: manualCheck,
+      ...(stale ? { staleSince: checkRecord.since } : {})
+    })
     manualCheck = false
   })
 
@@ -284,6 +316,8 @@ async function downloadForMac(info: UpdateInfo): Promise<void> {
     const message = error instanceof Error ? error.message : String(error)
     log.warn('mac update: download failed', message)
     startup = false
+    // Counted like any failed check; the red bar below already shows every time.
+    checkRecord = noteCheckFailed(app.getPath('userData'), checkRecord, new Date())
     setStatus({ state: 'error', mode, message, manual: true })
   } finally {
     macDownloading = null
@@ -291,6 +325,7 @@ async function downloadForMac(info: UpdateInfo): Promise<void> {
 }
 
 function onReady(version: string, notes: string | undefined): void {
+  checkWorked()
   const now = atStartup()
   setStatus({
     state: 'ready',

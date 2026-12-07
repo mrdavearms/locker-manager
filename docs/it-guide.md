@@ -105,6 +105,15 @@ redirect to `release-assets.githubusercontent.com`, which serves the file. GitHu
 changed this host before (it was `objects.githubusercontent.com`); if updates stop at a
 firewall, check where the redirect now points.
 
+A failed automatic check is not shown to staff. When automatic checks have failed for 30 days
+in a row (and at least 5 times), a yellow bar tells staff the copy may be out of date and points them to you. A check
+counts as good when GitHub says there is nothing new, or when a new version has finished
+downloading, so a filter that allows `github.com` but blocks
+`release-assets.githubusercontent.com` is caught too. A computer left off over the holidays
+does not warn on its first start back. `update-check.json` in the app's data folder holds the
+last good check (`since`), the first failure after it (`failingSince`) and the number of
+failures since (`failures`).
+
 The app uses the system proxy. Nothing else is contacted. The app never sends anything to check a registration key.
 
 ## Importing students

@@ -78,7 +78,12 @@ export const UpdateStatusSchema = z.discriminatedUnion('state', [
     mode: UpdateModeSchema,
     message: z.string(),
     /** True when the operator asked for the check, so the error should be shown. */
-    manual: z.boolean()
+    manual: z.boolean(),
+    /**
+     * Automatic checks have failed for 30 days in a row (lastCheck.ts). The time an update
+     * last reached this computer, or this copy first started.
+     */
+    staleSince: z.string().optional()
   })
 ])
 export type UpdateStatus = z.infer<typeof UpdateStatusSchema>

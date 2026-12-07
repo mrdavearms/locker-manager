@@ -73,6 +73,12 @@ Applications once and open it from there.
 To check by hand, open the **Help** menu (on a Mac, the **Locker Manager** menu) and choose
 **Check for updates**.
 
+Updates come from GitHub. If Locker Manager's update checks have failed for 30 days in
+a row, a yellow bar at the top says so, because your copy may be out of date. The usual cause is a
+school network that blocks GitHub. Ask your IT team to allow `github.com` and
+`release-assets.githubusercontent.com`, or click **Open the download page** and install the
+latest version over the top. Your settings and data are kept.
+
 ## Find out which version you have
 
 The version shows in three places:
