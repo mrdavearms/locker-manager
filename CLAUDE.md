@@ -300,9 +300,13 @@ is disabled in a development build and says so. End-to-end tests drive the BUILT
 - Build-machine only, through electron-builder, eslint or electron's own installer, never
   inside the shipped app: tar below 8.0.2 (high, harmful archives), cross-spawn below 7.1.1
   (Windows command injection), minimatch below 11.0.8, undici below 6.29.1 and 7.30.1, and
-  fast-uri below 3.1.9. They handle only our own files and npm and GitHub downloads. The
-  fixes need major versions those tools do not accept yet. Re-check after each
+  fast-uri below 3.1.9. They handle only our own files and npm and GitHub downloads. tar
+  and minimatch need major versions those tools do not accept yet; cross-spawn, undici and
+  fast-uri have in-range patch fixes for the next routine update. Re-check after each
   electron-builder or electron bump (8 Dec 2026).
+- **All 58 remaining Dependabot alerts were dismissed on GitHub on 8 Dec 2026**, each with a
+  comment. The full record, alert numbers and when to look again are in
+  docs/audits/2026-12-08-dependabot-triage.md. Read it before acting on an alert.
 - registration-service: glob 10.5.0 and minimatch 9.0.9 come with firebase-admin's
   optional Google Cloud libraries (rimraf) and are never called with any input from a
   registration. The fixes are major versions firebase-admin does not accept (8 Dec 2026).
