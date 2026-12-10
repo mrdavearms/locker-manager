@@ -155,9 +155,9 @@ now only history, are in docs/history.md under the same numbers.
     retried. `policy.macBlocker` sends the app to download-page mode when it runs from the
     DMG, a translocated copy, or a folder the account cannot write. Checks start 3 seconds
     after launch (SPEC.md 9.3 said 30); an update found before any file is opened downloads
-    and restarts into the new version (`installAtStartup`), with Skip for now. Not yet proven
-    on a real Mac: macOS 13+ App Management may block the swap. The first proof is the update
-    proof for 0.11.1 (scripts/update-proof/mac.sh looks for `mac-self-install=yes` in the log).
+    and restarts into the new version (`installAtStartup`), with Skip for now. `npm run
+    proof:mac` proves two self-updates in a row on a real Mac before every release
+    (decision 28); other Macs' App Management settings may still block the swap.
     Mac copies of 0.10.0 or older still need one manual install.
 26. Every copy shows "Version X · commit · built date" (`src/main/buildInfo.ts`).
 27. **Print audit.** Bump `LOGO_FACTS_VERSION` whenever the one-colour logo maker
