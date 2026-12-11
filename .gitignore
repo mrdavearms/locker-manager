@@ -53,3 +53,6 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 *.log
+
+# Throwaway screenshot spec written by the verify skill (.claude/skills/verify)
+tests/e2e/_verify.spec.ts
