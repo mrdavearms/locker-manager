@@ -35,6 +35,7 @@ school in a shared folder, no server, no accounts, no internet except for update
 | Check the repo for student data or secrets | `npm run check:no-student-data` (also runs on every commit) |
 | Check a GitHub Release has every updater file | `npm run verify:release-assets -- v0.0.2` |
 | Prove a Mac build updates itself twice in a row (N to N+1 to N+2, local web server) | `npm run proof:mac` (`scripts/release.sh` runs it before pushing) |
+| Prove a change works in the built app (build, matching e2e specs, self-test, screenshots) | the `verify` skill, `.claude/skills/verify/SKILL.md` |
 | Release | bump `version` in `package.json` and `package-lock.json`, commit, then `git tag vX.Y.Z && git push origin vX.Y.Z` |
 
 ## Folder layout
@@ -85,6 +86,26 @@ is disabled in a development build and says so. End-to-end tests drive the BUILT
   version, status and what the app does. `scripts/release.sh` writes the version into
   `**Version X.Y.Z` and `<strong>Version X.Y.Z</strong>`; update feature wording with the
   change that adds the feature, without asking.
+
+## Stop and ask Dave first
+
+Schools install this app and it updates itself, so these changes are hard to undo once
+they ship. Ask Dave before making any of them, even when the task seems to call for it:
+
+- Tagging, releasing or rolling out: `git tag v*`, `scripts/release.sh`, `rollout.yml`.
+  Every tag goes straight to schools as a full release (decision 5).
+- The updater (`src/main/update/`) or the release and proof workflows (`release.yml`,
+  `update-proof.yml`). A broken updater strands every school on the old version, as
+  0.11.0 to 0.11.3 did (decisions 10, 25, 28).
+- A new migration or any change to the data file format, `file_id`, backups or the edit
+  lock. Older copies read the same file in the shared folder (decisions 11, 18, 21).
+- Registration: the production public key, the key format, a `registration-service`
+  deploy, or anything that emails a key (decision 31).
+- Signing settings, signing secrets or `REQUIRE_SIGNING` (decisions 6, 28, 30).
+- The `managed.json` or `registration.key` formats IT departments rely on.
+- Anything that weakens code privacy: the reveal log, edit-mode-only printing, the PIN,
+  or masked previews (decisions 15, 16, 17, 22).
+- Anything that would make the small-school path harder (decision 23).
 
 ## Decisions still in force
 
