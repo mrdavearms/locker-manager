@@ -233,6 +233,14 @@ notes template without reading them first.
   name has braces) through exceljs's archiver and unzipper. exceljs only appends entries
   to a zip and reads one with `unzip.Parse`; it never calls glob, and neither does our code.
   The fix is glob 14, which exceljs cannot take. Re-check after each exceljs bump (8 Dec 2026).
+- `npm audit --omit=dev` reports unzipper 0.10.14 (high, GHSA-2756-j7rr-9464, Zip Slip: a
+  crafted zip writes files outside the folder it is unpacked into) through exceljs 4.4.0.
+  The flaw is in unzipper's extract-to-folder code. Our three exceljs uses (`import/parse.ts`,
+  `portable/workbook.ts`, `reports/export.ts`) call `wb.xlsx.load` and `writeBuffer`, which
+  use JSZip in memory and never touch unzipper. Only exceljs's streaming reader uses
+  unzipper, with `unzip.Parse` into temporary files it names itself; we never use it. The
+  only "fix" offered is exceljs 1.7.0, years older. GitHub raised and then withdrew alert 83
+  on 12 Dec 2026; none is open. Re-check after each exceljs bump (12 Dec 2026).
 - Build-machine only, through electron-builder, eslint or electron's own installer, never
   inside the shipped app: tar below 8.0.2 (high, harmful archives), cross-spawn below 7.1.1
   (Windows command injection), minimatch below 11.0.8, undici below 6.29.1 and 7.30.1, and
