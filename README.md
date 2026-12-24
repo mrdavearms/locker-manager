@@ -139,6 +139,9 @@ as a shared drive, OneDrive or SharePoint. It holds:
   lockers, locks, banks and locker assignments, and reasons for leaving a student out.
 - **Lock codes and spare codes**, encrypted (see below), with each lock's code history.
 - **The school's set-up**: name, logo, colours, settings, letter wording and pictures.
+- **The registration key**, once the school has one. It contains the school's name and the
+  name and email address of the person who registered. It is signed, so a changed key stops
+  working, but it is not encrypted: anyone with the file can read those details.
 - **Records of use**: the names of imported files; every print run of labels or letters
   (who, which computer, which students); every code shown, printed or exported (who, which
   computer, which student and locker, and where it was shown).
@@ -166,8 +169,16 @@ In the app's folder (Windows `%AppData%\Locker Manager\`, Mac
   They hold codes. If the app ever closes without being able to save, the unsaved changes
   are kept as a backup named "unsaved changes at close" (or "unsaved changes at shutdown"
   when Windows shut down first), here and beside the data file.
+- `unsaved-at-shutdown.json` (Windows): written only when Windows shut down before the last
+  changes could be saved. It holds the data file's location, the backup's name and the time,
+  and is deleted once the app has read it at the next start.
+- `update-check.json`: when an update check last worked and, if checks are failing, since
+  when and how many times.
 - `update-attempt.json` (Windows): the version the app last started to install, so an
   install that did not finish is not tried again at every start.
+- `pending-update` and `update-result.json` (Mac): a downloaded update waiting to be
+  installed, and how the last install went. Both are cleared after an update works; after a
+  failed one the result is kept, so the same version is not tried again at every start.
 - `gpu-off`: present after Chromium's graphics process failed; the app then draws without
   the graphics card. Delete it to try the graphics card again.
 - `Practice`: a copy of the school's file, if someone used **Practise on a copy**. A copy
@@ -175,7 +186,12 @@ In the app's folder (Windows `%AppData%\Locker Manager\`, Mac
   has every code removed. It is replaced the next time practice starts.
 - `Demo`: the demo school (made-up students only).
 - `preferences.json`: the person's name, recently opened files and their school names,
-  appearance and update choices, and whether the tour has been seen.
+  appearance and update choices, whether the tour has been seen, and a copy of the
+  registration key (see The data file). Every computer that opens the school's file keeps
+  this copy.
+
+If IT supplies the key instead, it is also in `registration.key`, in the same folder as
+`managed.json` (see the [IT guide](docs/it-guide.md#registration)).
 
 Logs are in `%AppData%\Locker Manager\logs\` (Windows) and `~/Library/Logs/Locker Manager/`
 (Mac). They record actions and errors, never student names or codes, but file paths (and
@@ -212,7 +228,8 @@ the app starts and every four hours:
 the app asks GitHub (`github.com`) whether a newer version exists and downloads it from
 `release-assets.githubusercontent.com`. The requests carry nothing about the school, its
 staff or its students; like any web request, GitHub sees the computer's internet address.
-IT can turn automatic checks off (see the IT guide).
+IT can turn automatic checks off (see the IT guide). If automatic checks keep failing for 30
+days, for example because the school's network blocks GitHub, the app says so.
 
 From 0.13.0, a school registers once. Pressing Send on the registration form sends the
 person's name, school, email address, state, and optional role and notes, to a small registration
