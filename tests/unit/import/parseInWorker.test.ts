@@ -5,6 +5,7 @@ import ExcelJS from 'exceljs'
 import { build } from 'esbuild'
 import JSZip from 'jszip'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { pastedFile } from '../../../src/main/import/parse'
 import { parseInWorker } from '../../../src/main/import/parseInWorker'
 
 // A small crafted spreadsheet made ExcelJS or SheetJS build millions of cells before
@@ -51,6 +52,24 @@ describe('reading an import file in a worker', () => {
       ['Student ID', 'First name'],
       ['SYN001', 'Alex']
     ])
+  })
+
+  it('reads a pasted table, and says when a list was cut off', async () => {
+    const { name, bytes } = pastedFile('Student ID\tFirst name\nSYN001\tZoë')
+    const pasted = await parseInWorker(workerJs, name, bytes, limits)
+    expect(pasted).toMatchObject({ fileName: 'Pasted table', encoding: 'utf-8' })
+    expect(pasted.sheets[0]).toEqual({
+      name: 'Pasted table',
+      rows: [
+        ['Student ID', 'First name'],
+        ['SYN001', 'Zoë']
+      ],
+      truncated: false
+    })
+    const long = pastedFile('SYN001\tAlex\n'.repeat(20_001))
+    const cut = await parseInWorker(workerJs, long.name, long.bytes, limits)
+    expect(cut.sheets[0]!.rows).toHaveLength(20_000)
+    expect(cut.sheets[0]!.truncated).toBe(true)
   })
 
   it('stops a workbook with one huge merged range, with a plain message', async () => {

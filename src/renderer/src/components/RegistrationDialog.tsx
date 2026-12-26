@@ -10,6 +10,7 @@ import {
 import { cn } from '@renderer/lib/cn'
 import type { RegistrationTab } from '@renderer/lib/registration'
 import { Button } from './Button'
+import { Checkbox } from './Choice'
 import { Field, Select, TextInput, inputClass } from './Field'
 import { Modal } from './Modal'
 
@@ -349,10 +350,9 @@ function RegisterForm({
         />
       </Field>
       <label className="flex items-start gap-3 rounded-2xl bg-surface-muted p-4 text-sm">
-        <input
-          type="checkbox"
+        <Checkbox
           data-testid="privacy-agree"
-          className="mt-0.5 size-5 shrink-0 accent-[var(--color-brand)]"
+          className="mt-0.5"
           checked={agreed}
           onChange={(e) => setAgreed(e.target.checked)}
         />

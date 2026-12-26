@@ -5,19 +5,25 @@
 //   node scripts/check-no-student-data.mjs --staged   checks what is about to be committed (pre-commit hook)
 //
 // Rules (SPEC.md section 11):
-//   1. Data files (.lockers, .lockersettings, .pdf, .csv, .xlsx, .xls, .ods) may live ONLY under tests/fixtures/ or
-//      resources/demo/, and each must carry a SYNTHETIC marker: either in its file name or,
-//      for text files, in its contents.
+//   1. Data files (.lockers, .lockersettings, .pdf, .csv, .tsv, .xlsx, .xlsm, .xls, .ods, .docx,
+//      .db, .sqlite, .zip) may live ONLY under tests/fixtures/ or resources/demo/, and
+//      each must carry a SYNTHETIC marker: either in its file name or, for CSV files, in its
+//      contents.
 //   2. Certificates and keys (.p12, .pfx, .pem, .key, .cer, .mobileprovision) are never committed.
 //   3. Text files must not contain things that look like tokens or private keys.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
 const staged = process.argv.includes('--staged')
-const listArgs = staged ? ['diff', '--cached', '--name-only', '--diff-filter=ACMR'] : ['ls-files']
-const files = execFileSync('git', listArgs, { encoding: 'utf8' }).split('\n').filter(Boolean)
+// -z: git puts names with accents in quotes otherwise, and "Zoë.csv" with a quote mark on the
+// end would match none of the rules below.
+const listArgs = staged
+  ? ['diff', '--cached', '--name-only', '-z', '--diff-filter=ACMR']
+  : ['ls-files', '-z']
+const files = execFileSync('git', listArgs, { encoding: 'utf8' }).split('\0').filter(Boolean)
 
-const DATA_EXT = /\.(lockers|lockers\.gz|lockersettings|pdf|csv|xlsx|xls|ods)$/i
+const DATA_EXT =
+  /\.(lockers|lockers\.gz|lockersettings|pdf|csv|tsv|xlsx|xlsm|xls|ods|docx|db|sqlite|zip)$/i
 const SECRET_EXT = /\.(p12|pfx|pem|key|cer|mobileprovision)$/i
 const ALLOWED_DATA_DIRS = ['tests/fixtures/', 'resources/demo/']
 const TEXT_LIKE = /\.(ts|tsx|js|mjs|cjs|json|yml|yaml|md|txt|csv|env|sh|ps1|html|css|plist)$/i

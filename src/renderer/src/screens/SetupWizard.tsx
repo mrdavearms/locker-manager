@@ -135,7 +135,7 @@ export function SetupWizard({ onFinish }: { onFinish: () => void }): React.JSX.E
                       : 'border-line text-ink-muted hover:bg-surface-muted'
                 )}
               >
-                <span className="flex size-5 items-center justify-center rounded-full bg-black/10 text-xs">
+                <span className="flex size-5 items-center justify-center rounded-full bg-black/5 text-xs">
                   {s.done && i !== step ? <Check size={12} /> : i + 1}
                 </span>
                 {s.title}

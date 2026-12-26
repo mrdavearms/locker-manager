@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { EmptyState } from '@renderer/components/EmptyState'
 import { Search } from 'lucide-react'
 import { cn } from '@renderer/lib/cn'
 import { useTerms } from '@renderer/lib/appContext'
+import { tabKeys } from '@renderer/lib/tabKeys'
 import { CodesForm } from '@renderer/settings/CodesForm'
 import { ComputerForm } from '@renderer/settings/ComputerForm'
 import { GroupsForm } from '@renderer/settings/GroupsForm'
@@ -68,6 +70,7 @@ export function SettingsScreen({ initialTab = 'school' }: { initialTab?: Tab }):
         q.split(/\s+/).every((w) => `${t.label} ${words[t.id]}`.toLowerCase().includes(w))
       )
     : tabs
+  const stop = shown.some((t) => t.id === tab) ? tab : shown[0]?.id
   return (
     <div className="w-full space-y-6 px-6 py-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -95,48 +98,66 @@ export function SettingsScreen({ initialTab = 'school' }: { initialTab?: Tab }):
           />
         </label>
       </div>
-      <div
-        role="tablist"
-        aria-label="Settings"
-        className="flex flex-wrap gap-1 rounded-2xl bg-surface-muted p-1"
-      >
-        {shown.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={cn(
-              'rounded-xl px-4 py-2 text-sm font-semibold transition-colors',
-              tab === t.id
-                ? 'bg-surface text-ink shadow-[var(--shadow-card)]'
-                : 'text-ink-muted hover:text-ink'
+      <div className="grid items-start gap-6 md:grid-cols-[13rem_minmax(0,1fr)]">
+        {shown.length === 0 ? (
+          <EmptyState title={`No settings match “${query}”. Try another word.`} className="px-2" />
+        ) : (
+          <div
+            role="tablist"
+            aria-label="Settings"
+            aria-orientation="vertical"
+            onKeyDown={tabKeys(
+              shown.map((t) => t.id),
+              'vertical',
+              setTab
             )}
+            className="card flex flex-col gap-0.5 p-2 md:sticky md:top-4"
           >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      {shown.length === 0 && (
-        <p className="text-sm text-ink-muted">No settings match “{query}”. Try another word.</p>
-      )}
-      <div role="tabpanel">
-        {tab === 'school' && (
-          <div className="space-y-6">
-            <SchoolForm />
-            <ShareSetupCard />
+            {shown.map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                id={`settings-tab-${t.id}`}
+                aria-controls="settings-panel"
+                aria-selected={tab === t.id}
+                // One Tab stop; the arrow keys move inside the list.
+                tabIndex={t.id === stop ? 0 : -1}
+                onClick={() => setTab(t.id)}
+                className={cn(
+                  'rounded-(--radius-control) px-3 py-2 text-left text-label font-semibold transition-colors',
+                  tab === t.id
+                    ? 'bg-selected text-ink shadow-[inset_3px_0_0_var(--color-accent)]'
+                    : 'text-ink-muted hover:bg-surface-muted hover:text-ink'
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
         )}
-        {tab === 'terms' && <TermsForm />}
-        {tab === 'locations' && <LocationsEditor />}
-        {tab === 'groups' && <GroupsForm />}
-        {tab === 'locks' && <LocksForm />}
-        {tab === 'codes' && <CodesForm />}
-        {tab === 'labels' && <LabelsForm />}
-        {tab === 'letters' && <LettersForm />}
-        {tab === 'privacy' && <PrivacyForm />}
-        {tab === 'storage' && <StorageForm />}
-        {tab === 'computer' && <ComputerForm />}
+        <div
+          role="tabpanel"
+          id="settings-panel"
+          aria-label={tabs.find((t) => t.id === tab)?.label}
+          className="min-w-0"
+        >
+          {tab === 'school' && (
+            <div className="space-y-6">
+              <SchoolForm />
+              <ShareSetupCard />
+            </div>
+          )}
+          {tab === 'terms' && <TermsForm />}
+          {tab === 'locations' && <LocationsEditor />}
+          {tab === 'groups' && <GroupsForm />}
+          {tab === 'locks' && <LocksForm />}
+          {tab === 'codes' && <CodesForm />}
+          {tab === 'labels' && <LabelsForm />}
+          {tab === 'letters' && <LettersForm />}
+          {tab === 'privacy' && <PrivacyForm />}
+          {tab === 'storage' && <StorageForm />}
+          {tab === 'computer' && <ComputerForm />}
+        </div>
       </div>
     </div>
   )

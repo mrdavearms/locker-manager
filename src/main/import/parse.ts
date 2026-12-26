@@ -9,6 +9,8 @@ import { KNOWN_HEADERS, norm } from '@shared/importPresets'
 export interface ParsedSheet {
   name: string
   rows: string[][]
+  /** There were more rows than an import reads, so some students may be missing. */
+  truncated: boolean
 }
 
 export interface ParsedFile {
@@ -36,13 +38,24 @@ function trimRows(rows: string[][]): string[][] {
   })
 }
 
-export function parseDelimited(text: string): string[][] {
-  const result = Papa.parse<string[]>(text.replace(/^\uFEFF/, ''), {
+const hasText = (cells: readonly string[]): boolean => cells.some((c) => c.trim() !== '')
+
+function parseDelimited(text: string): Omit<ParsedSheet, 'name'> {
+  const rows: string[][] = []
+  let truncated = false
+  Papa.parse<string[]>(text.replace(/^\uFEFF/, ''), {
     delimitersToGuess: [',', ';', '\t', '|'],
     skipEmptyLines: false,
-    preview: MAX_ROWS
+    // Reads on past the limit only while the rows are blank, as at the end of most files.
+    step: ({ data }, parser) => {
+      if (rows.length < MAX_ROWS) rows.push(data)
+      else if (hasText(data)) {
+        truncated = true
+        parser.abort()
+      }
+    }
   })
-  return trimRows(result.data)
+  return { rows: trimRows(rows), truncated }
 }
 
 async function parseXlsx(bytes: Uint8Array): Promise<ParsedSheet[]> {
@@ -53,19 +66,44 @@ async function parseXlsx(bytes: Uint8Array): Promise<ParsedSheet[]> {
   const sheets: ParsedSheet[] = []
   wb.eachSheet((ws) => {
     const rows: string[][] = []
+    let truncated = false
     // Empty rows and cells are left as gaps and filled below, so a far-away cell
     // does not make ExcelJS create every row and cell before it.
     ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
-      if (rowNumber > MAX_ROWS) return
+      if (rowNumber > MAX_ROWS) {
+        if (truncated) return
+        row.eachCell({ includeEmpty: false }, (cell) => {
+          if ((cell.text ?? '').toString().trim() !== '') truncated = true
+        })
+        return
+      }
       const cells: string[] = []
       row.eachCell({ includeEmpty: false }, (cell, col) => {
         if (col <= MAX_COLS) cells[col - 1] = cell.text ?? ''
       })
       rows[rowNumber - 1] = Array.from(cells, (c) => c ?? '')
     })
-    sheets.push({ name: ws.name, rows: trimRows(Array.from(rows, (r) => r ?? [])) })
+    sheets.push({ name: ws.name, rows: trimRows(Array.from(rows, (r) => r ?? [])), truncated })
   })
   return sheets
+}
+
+/**
+ * Whether a sheet read to MAX_ROWS + 1 rows has more than MAX_ROWS. The extra row is
+ * looked at because SheetJS reports the full size ("!fullref") only for some formats: not
+ * for an HTML table or text saved as .xls. The full size can count formatted but blank
+ * rows in an .xls sheet; saying "cut off" then is the safe way to be wrong.
+ */
+function goesPastLimit(ws: XLSX.WorkSheet): boolean {
+  const full = ws['!fullref'] as string | undefined
+  if (full && XLSX.utils.decode_range(full).e.r >= MAX_ROWS) return true
+  if (!ws['!ref']) return false
+  const { s, e } = XLSX.utils.decode_range(ws['!ref'])
+  for (let c = s.c; c <= e.c; c++) {
+    const cell = ws[XLSX.utils.encode_cell({ r: MAX_ROWS, c })] as XLSX.CellObject | undefined
+    if (cell && String(cell.w ?? cell.v ?? '').trim() !== '') return true
+  }
+  return false
 }
 
 function parseWithSheetJs(bytes: Uint8Array): ParsedSheet[] {
@@ -75,14 +113,16 @@ function parseWithSheetJs(bytes: Uint8Array): ParsedSheet[] {
     type: 'array',
     cellDates: false,
     cellText: true,
-    sheetRows: MAX_ROWS
+    // One more than is used, so a longer list can be told from one that just fits.
+    sheetRows: MAX_ROWS + 1
   })
   return wb.SheetNames.map((name) => {
     const ws = wb.Sheets[name]
+    const truncated = ws !== undefined && goesPastLimit(ws)
     if (ws?.['!ref']) {
       const range = XLSX.utils.decode_range(ws['!ref'])
       range.e.c = Math.min(range.e.c, range.s.c + MAX_COLS - 1)
-      range.e.r = Math.min(range.e.r, range.s.r + MAX_ROWS - 1)
+      range.e.r = Math.min(range.e.r, MAX_ROWS - 1)
       ws['!ref'] = XLSX.utils.encode_range(range)
     }
     const rows = ws
@@ -93,7 +133,7 @@ function parseWithSheetJs(bytes: Uint8Array): ParsedSheet[] {
           blankrows: true
         }) as string[][])
       : []
-    return { name, rows: trimRows(rows) }
+    return { name, rows: trimRows(rows), truncated }
   })
 }
 
@@ -109,22 +149,26 @@ export async function parseFile(fileName: string, bytes: Uint8Array): Promise<Pa
   }
   if (ext === 'xls' || ext === 'ods')
     return { fileName, sheets: parseWithSheetJs(bytes), encoding: null }
-  if (ext === 'csv' || ext === 'txt' || ext === 'tsv' || ext === '') {
-    const { text, encoding } = decodeText(bytes)
-    return { fileName, sheets: [{ name: fileName, rows: parseDelimited(text) }], encoding }
-  }
+  if (ext === 'csv' || ext === 'txt' || ext === 'tsv' || ext === '')
+    return parseText(fileName, bytes)
   throw new Error(
     `"${fileName}" is not a file Locker Manager can read. Use CSV, Excel (.xlsx or .xls) or OpenDocument (.ods).`
   )
 }
 
-/** A table pasted from the clipboard (tab-separated from Excel, or CSV). */
+function parseText(fileName: string, bytes: Uint8Array): ParsedFile {
+  const { text, encoding } = decodeText(bytes)
+  return { fileName, sheets: [{ name: fileName, ...parseDelimited(text) }], encoding }
+}
+
+/** A pasted table as a file (tab-separated from Excel, or CSV), so it is read like one. */
+export function pastedFile(text: string): { name: string; bytes: Uint8Array } {
+  return { name: 'Pasted table', bytes: new TextEncoder().encode(text) }
+}
+
 export function parsePasted(text: string): ParsedFile {
-  return {
-    fileName: 'Pasted table',
-    sheets: [{ name: 'Pasted table', rows: parseDelimited(text) }],
-    encoding: 'utf-8'
-  }
+  const { name, bytes } = pastedFile(text)
+  return parseText(name, bytes)
 }
 
 /**

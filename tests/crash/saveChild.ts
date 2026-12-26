@@ -7,8 +7,9 @@ import { saveAtomically } from '../../src/main/file/atomicSave'
 import { nodeFs } from '../../src/main/file/fsPort'
 import { sha256 } from '../../src/main/file/hash'
 
-const path = process.argv[2]
-if (!path) throw new Error('usage: saveChild <path>')
+const arg = process.argv[2]
+if (!arg) throw new Error('usage: saveChild <path>')
+const path: string = arg
 const SIZE = 4 * 1024 * 1024
 
 export function versionBytes(v: number): Uint8Array {

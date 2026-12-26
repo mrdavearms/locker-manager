@@ -1,7 +1,7 @@
 name: CI
 
-# Runs on every push to main and every pull request. Cheap checks on Linux,
-# then the built app is driven end to end on Windows and Mac (SPEC.md 9.1).
+# Runs on every push to main and every pull request. Cheap checks on Linux while
+# the built app is driven end to end on Windows and Mac (SPEC.md 9.1).
 on:
   push:
     branches: [main]
@@ -34,7 +34,9 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
-      - run: npm test
+      # The coverage table is for reading only: no threshold, so it never fails the run.
+      - name: Unit tests, with a coverage report
+        run: npm test -- --coverage
       - run: npm run build
 
   registration-service:
@@ -54,7 +56,6 @@ jobs:
 
   e2e:
     name: Tests on ${{ matrix.os }}
-    needs: checks
     strategy:
       fail-fast: false
       matrix:

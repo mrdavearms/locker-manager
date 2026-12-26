@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Skeleton } from '@renderer/components/Skeleton'
 import { FileDown, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import {
   ELEMENT_LABELS,
@@ -31,7 +32,12 @@ function StockCard({ template }: { template: LabelTemplate }): React.JSX.Element
   const current = stocks?.find((s) => s.id === template.stockId)
   const [draft, setDraft] = useState<Stock | null>(null)
   const [helper, setHelper] = useState({ firstTop: '', lastTop: '', firstLeft: '', lastLeft: '' })
-  if (!stocks || !current) return <SectionCard title="Label sheets">Loading…</SectionCard>
+  if (!stocks || !current)
+    return (
+      <SectionCard title="Label sheets">
+        <Skeleton />
+      </SectionCard>
+    )
   const s = draft ?? current
   const problems = stockProblems(s)
   const fields: [keyof Stock, string][] = [
@@ -153,7 +159,13 @@ function StockCard({ template }: { template: LabelTemplate }): React.JSX.Element
             />
           </Field>
         </div>
-        <Button className="mt-3" size="sm" disabled={!canEdit} onClick={applyHelper}>
+        <Button
+          className="mt-3"
+          size="sm"
+          variant="secondary"
+          disabled={!canEdit}
+          onClick={applyHelper}
+        >
           Work out the numbers
         </Button>
       </details>
@@ -281,6 +293,7 @@ function PrintersCard({ template }: { template: LabelTemplate }): React.JSX.Elem
           </Field>
         ))}
         <Button
+          variant="secondary"
           disabled={!canEdit || draft.name.trim() === ''}
           onClick={() =>
             void act(
@@ -752,7 +765,12 @@ function DesignerCard({
 /** The set-up step: only the label sheet. Printers and layout stay in Settings. */
 export function LabelSheetForm(): React.JSX.Element {
   const { data: template } = useRpc('labels.template.get', {})
-  if (!template) return <SectionCard title="Label sheets">Loading…</SectionCard>
+  if (!template)
+    return (
+      <SectionCard title="Label sheets">
+        <Skeleton />
+      </SectionCard>
+    )
   return <StockCard template={template} />
 }
 
@@ -760,7 +778,12 @@ export function LabelsForm(): React.JSX.Element {
   const { data: template } = useRpc('labels.template.get', {})
   const { data: stocks } = useRpc('labels.stocks', {})
   const stock = stocks?.find((s) => s.id === template?.stockId)
-  if (!template || !stock) return <SectionCard title="Labels">Loading…</SectionCard>
+  if (!template || !stock)
+    return (
+      <SectionCard title="Labels">
+        <Skeleton />
+      </SectionCard>
+    )
   return (
     <div className="space-y-6">
       <StockCard template={template} />

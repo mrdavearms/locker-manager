@@ -63,12 +63,8 @@ export async function restoreBackupFile(
     db.close()
   }
 
-  const lock = await readLock(fs, lockPathFor(target))
-  if (lock.kind === 'ok' && classifyLock(lock, ctx.sessionId, ctx.now()) === 'held')
-    return {
-      ok: false,
-      message: `${lock.info.operator} on ${lock.info.computer} is editing that file. Choose another place for the restored file, or ask them to close it first.`
-    }
+  const beingEdited = await editedByOther(fs, target, ctx)
+  if (beingEdited) return beingEdited
 
   // Whatever is there now, damaged or not, is kept before it is replaced.
   let existing: Uint8Array | null = null
@@ -104,6 +100,9 @@ export async function restoreBackupFile(
     }
   }
   const bytes = existing ? await keepFromCurrent(existing, read.bytes) : read.bytes
+  // Asked again: someone may have started editing while the copy was being kept.
+  const editedSince = await editedByOther(fs, target, ctx)
+  if (editedSince) return editedSince
   try {
     const out = await saveAtomically({
       fs,
@@ -121,6 +120,20 @@ export async function restoreBackupFile(
     }
   }
   return { ok: true }
+}
+
+/** A refusal naming whoever is editing the file at `target`, or null when nobody is. */
+async function editedByOther(
+  fs: FsPort,
+  target: string,
+  ctx: { now: () => Date; sessionId: string }
+): Promise<{ ok: false; message: string } | null> {
+  const lock = await readLock(fs, lockPathFor(target))
+  if (lock.kind !== 'ok' || classifyLock(lock, ctx.sessionId, ctx.now()) !== 'held') return null
+  return {
+    ok: false,
+    message: `${lock.info.operator} on ${lock.info.computer} is editing that file. Choose another place for the restored file, or ask them to close it first.`
+  }
 }
 
 /**

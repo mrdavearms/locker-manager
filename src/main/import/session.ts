@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { FilePreview, FileSettings } from '@shared/importTypes'
 import { yearFromFileName } from './groups'
 import { detectPreset, mapColumns, norm } from '@shared/importPresets'
-import { findHeaderRow, firstDataSheet, parseFile, parsePasted, type ParsedFile } from './parse'
+import { findHeaderRow, firstDataSheet, parseFile, pastedFile, type ParsedFile } from './parse'
 
 // Files being imported are held in the main process between steps of the import
 // screen, so their contents cross to the window only as short previews. They are
@@ -42,6 +42,7 @@ function preview(
     sheets: file.sheets.map((s) => ({
       name: s.name,
       rowCount: s.rows.length,
+      truncated: s.truncated,
       rows: s.rows.slice(0, 25)
     })),
     sheetIndex,
@@ -61,8 +62,8 @@ export async function loadImport(
 ): Promise<{ importId: string; previews: FilePreview[] }> {
   sweep()
   const parsed: ParsedFile[] = []
-  for (const f of files) parsed.push(await parse(f.name, f.bytes))
-  if (pasted && pasted.trim()) parsed.push(parsePasted(pasted))
+  const toRead = pasted && pasted.trim() ? [...files, pastedFile(pasted)] : files
+  for (const f of toRead) parsed.push(await parse(f.name, f.bytes))
   if (parsed.length === 0) throw new Error('Choose at least one file, or paste a table.')
   for (const p of parsed) {
     if (p.sheets.every((s) => s.rows.length < 2))

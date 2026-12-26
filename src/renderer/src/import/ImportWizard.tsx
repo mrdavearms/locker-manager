@@ -7,6 +7,7 @@ import {
   ClipboardPaste,
   FileSpreadsheet,
   Info,
+  OctagonAlert,
   Upload
 } from 'lucide-react'
 import {
@@ -27,6 +28,7 @@ import { useAction, useTerms } from '@renderer/lib/appContext'
 import type { Screen } from '@renderer/components/NavRail'
 import { cn } from '@renderer/lib/cn'
 import { plural } from '@renderer/lib/format'
+import { listStep } from '@renderer/lib/roving'
 import { call } from '@renderer/lib/rpc'
 
 // SPEC.md 4.2: choose files, check the columns, check the problems, compare with
@@ -165,6 +167,108 @@ function ChooseStep({
   )
 }
 
+/**
+ * The first rows of a file, to choose the one with the column headings. A click on
+ * a row chooses it. By keyboard the row numbers are one Tab stop: arrows move
+ * between rows and Enter chooses.
+ */
+function HeaderRows({
+  rows,
+  headerRow,
+  onChoose
+}: {
+  rows: string[][]
+  headerRow: number
+  onChoose: (row: number) => void
+}): React.JSX.Element {
+  // The row the keyboard is on; the chosen row when the keyboard is elsewhere.
+  const [current, setCurrent] = useState<number | null>(null)
+  const stop = current ?? (headerRow < rows.length ? headerRow : 0)
+  return (
+    <div
+      className="mt-2 max-h-64 overflow-auto rounded-xl border border-line"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setCurrent(null)
+      }}
+    >
+      <table className="w-max min-w-full text-xs">
+        <tbody>
+          {rows.map((r, ri) => (
+            <tr
+              key={ri}
+              onClick={() => onChoose(ri)}
+              className={cn(
+                'cursor-pointer border-b border-line',
+                ri === headerRow
+                  ? 'bg-panel font-semibold text-on-panel'
+                  : ri < headerRow
+                    ? 'text-ink-muted'
+                    : 'hover:bg-surface-muted'
+              )}
+            >
+              <td className={cn('px-1 py-0.5 tabular-nums', ri !== headerRow && 'text-ink-muted')}>
+                {/* Its click reaches the row's handler. */}
+                <button
+                  type="button"
+                  className="min-h-6 min-w-6 px-1 py-1 text-left"
+                  aria-label={`Use row ${ri + 1} as the column headings`}
+                  aria-pressed={ri === headerRow}
+                  tabIndex={ri === stop ? 0 : -1}
+                  onFocus={() => setCurrent(ri)}
+                  onKeyDown={(e) => {
+                    const next = listStep(e.key, ri, rows.length)
+                    if (next === null) return
+                    e.preventDefault()
+                    e.currentTarget.closest('tbody')?.querySelectorAll('button')[next]?.focus()
+                  }}
+                >
+                  {ri + 1}
+                </button>
+              </td>
+              {r.map((c, ci) => (
+                <td key={ci} className="max-w-48 truncate px-2 py-1.5">
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Shown on every step while a chosen sheet has more rows than were read. */
+function CutOffWarning({
+  previews,
+  settings
+}: {
+  previews: FilePreview[]
+  settings: FileSettings[]
+}): React.JSX.Element | null {
+  const terms = useTerms()
+  const cut = previews.flatMap((p, i) => {
+    const sheet = p.sheets[settings[i]?.sheetIndex ?? p.sheetIndex]
+    return sheet?.truncated ? [{ fileName: p.fileName, rows: sheet.rowCount }] : []
+  })
+  if (cut.length === 0) return null
+  return (
+    <Banner tone="warn" title="Some rows were not read" testId="import-cut-off">
+      {cut.map((c, i) => (
+        <p key={i}>
+          Only the first {c.rows.toLocaleString('en-AU')} rows of {c.fileName} were read.
+        </p>
+      ))}
+      <p className="mt-1">
+        Possible leavers are not listed for this import, because a student who seems to be missing
+        may be in the rows that were not read. To bring in everyone, split the list into smaller
+        files, for example one for each {terms.yearLevel.one.toLowerCase()}, and import them
+        together.
+      </p>
+    </Banner>
+  )
+}
+
 function ColumnsStep({
   previews,
   settings,
@@ -218,33 +322,11 @@ function ColumnsStep({
             <p className="text-sm text-ink-muted">
               The highlighted row holds the column headings. If it is wrong, click the right row.
             </p>
-            <div className="mt-2 max-h-64 overflow-auto rounded-xl border border-line">
-              <table className="w-max min-w-full text-xs">
-                <tbody>
-                  {rows.slice(0, 25).map((r, ri) => (
-                    <tr
-                      key={ri}
-                      onClick={() => remap(s.sheetIndex, ri)}
-                      className={cn(
-                        'cursor-pointer border-b border-line',
-                        ri === s.headerRow
-                          ? 'bg-panel font-semibold text-on-panel'
-                          : ri < s.headerRow
-                            ? 'text-ink-muted opacity-60'
-                            : 'hover:bg-surface-muted'
-                      )}
-                    >
-                      <td className="px-2 py-1.5 text-ink-muted tabular-nums">{ri + 1}</td>
-                      {r.map((c, ci) => (
-                        <td key={ci} className="max-w-48 truncate px-2 py-1.5">
-                          {c}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <HeaderRows
+              rows={rows.slice(0, 25)}
+              headerRow={s.headerRow}
+              onChoose={(ri) => remap(s.sheetIndex, ri)}
+            />
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {IMPORT_FIELDS.map((f) => (
                 <Field
@@ -327,7 +409,12 @@ function ColumnsStep({
   )
 }
 
-const SEVERITY_ICON = { error: AlertTriangle, warning: AlertTriangle, info: Info }
+// A different shape and word for each, so colour is not the only signal.
+const SEVERITY = {
+  error: { icon: OctagonAlert, word: 'Error' },
+  warning: { icon: AlertTriangle, word: 'Warning' },
+  info: { icon: Info, word: 'Note' }
+}
 
 function CheckStep({
   analysis,
@@ -447,9 +534,14 @@ function CheckStep({
             <CheckCircle2 size={18} aria-hidden /> No problems.
           </p>
         ) : (
-          <ul className="max-h-96 space-y-1.5 overflow-auto text-sm" data-testid="import-problems">
+          <ul
+            className="max-h-96 space-y-1.5 overflow-auto text-sm"
+            data-testid="import-problems"
+            aria-label="Problems"
+            tabIndex={0}
+          >
             {[...errors, ...warnings, ...infos].map((p, i) => {
-              const Icon = SEVERITY_ICON[p.severity]
+              const { icon: Icon, word } = SEVERITY[p.severity]
               return (
                 <li key={i} className="flex gap-2">
                   <Icon
@@ -462,9 +554,10 @@ function CheckStep({
                           ? 'text-warn'
                           : 'text-ink-muted'
                     )}
-                    aria-label={p.severity}
+                    aria-hidden
                   />
                   <span>
+                    <span className="font-semibold">{word}:</span>{' '}
                     {p.fileName && (
                       <span className="text-ink-muted">
                         {p.fileName}
@@ -522,7 +615,12 @@ function Ticklist<T>({
       {items.length === 0 ? (
         <p className="text-sm text-ink-muted">None.</p>
       ) : (
-        <ul className="max-h-80 divide-y divide-line overflow-auto" data-testid={testId}>
+        <ul
+          className="max-h-80 divide-y divide-line overflow-auto"
+          data-testid={testId}
+          // A long list scrolls, so it can be reached by keyboard.
+          tabIndex={0}
+        >
           {items.map((t) => {
             const k = keyOf(t)
             return (
@@ -802,6 +900,9 @@ export function ImportWizard({
             setStep('columns')
           }}
         />
+      )}
+      {step !== 'choose' && step !== 'done' && (
+        <CutOffWarning previews={previews} settings={settings} />
       )}
       {step === 'columns' && (
         <ColumnsStep previews={previews} settings={settings} onChange={setSettings} />

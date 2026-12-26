@@ -17,6 +17,11 @@ export default defineConfig({
     environment: 'node',
     // Windows CI runners are several times slower at file operations.
     testTimeout: process.env.CI ? 30_000 : 10_000,
-    coverage: { provider: 'v8', include: ['src/main/**', 'src/shared/**'] }
+    coverage: {
+      provider: 'v8',
+      include: ['src/main/**', 'src/shared/**'],
+      // Printed in the log only, so no coverage/ folder is left behind. No thresholds.
+      reporter: ['text']
+    }
   }
 })

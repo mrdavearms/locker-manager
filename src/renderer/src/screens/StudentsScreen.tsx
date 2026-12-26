@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import { Accessibility, Ban, FileInput, Search, SpellCheck, UserPlus, UserX } from 'lucide-react'
 import type { StudentFilter, StudentView } from '@shared/students'
 import { AddStudentDialog } from '@renderer/components/AddStudentDialog'
@@ -6,9 +6,18 @@ import { Button } from '@renderer/components/Button'
 import { Field, SectionCard, TextInput } from '@renderer/components/Field'
 import { Modal } from '@renderer/components/Modal'
 import { YearGroupFields } from '@renderer/components/YearGroupFields'
-import { useAction, useCanEdit, useNotify, useTerms } from '@renderer/lib/appContext'
+import { WhyNot } from '@renderer/components/WhyNot'
+import {
+  useAction,
+  useCanEdit,
+  useChangesLockedReason,
+  useNotify,
+  useTerms
+} from '@renderer/lib/appContext'
 import { cn } from '@renderer/lib/cn'
+import { useEscapeToClose, usePanelFocus } from '@renderer/lib/detailPanel'
 import { formatWhen } from '@renderer/lib/format'
+import { tabKeys } from '@renderer/lib/tabKeys'
 import { call, useRpc } from '@renderer/lib/rpc'
 import { IssuedDialog, StudentLockerCard, type LockerIntent } from '@renderer/lockers/LockerActions'
 
@@ -34,6 +43,8 @@ function StudentPanel({
   const canEdit = useCanEdit()
   const act = useAction()
   const notify = useNotify()
+  const locked = useChangesLockedReason()
+  const whyId = canEdit ? undefined : 'student-locked'
   const [first, setFirst] = useState(s.firstName)
   const [last, setLast] = useState(s.lastName)
   const [preferred, setPreferred] = useState(s.preferredName ?? '')
@@ -56,13 +67,19 @@ function StudentPanel({
     first !== s.firstName || last !== s.lastName || preferred !== (s.preferredName ?? '')
 
   return (
-    <aside className="card sticky top-4 w-full p-6 lg:w-[24rem]" aria-label={s.displayName}>
+    <aside
+      className="card sticky top-4 w-full scroll-mt-4 p-6 lg:w-[24rem]"
+      data-detail-panel
+      aria-label={s.displayName}
+    >
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
             {terms.studentId.one} {s.externalId}
           </p>
-          <h2 className="text-2xl font-semibold">{s.displayName}</h2>
+          <h2 tabIndex={-1} className="text-2xl font-semibold">
+            {s.displayName}
+          </h2>
           <p className="text-sm text-ink-muted">
             {s.yearLevel ? `${terms.yearLevel.one} ${s.yearLevel}` : 'No year level'} ·{' '}
             {s.groupDisplay ?? `no ${terms.group.one.toLowerCase()}`}
@@ -77,6 +94,9 @@ function StudentPanel({
           ✕
         </button>
       </div>
+      <WhyNot id="student-locked" className="mt-3">
+        {!canEdit && locked}
+      </WhyNot>
 
       {s.nameCheck.length > 0 && (
         <div className="mt-4 rounded-xl bg-warn-soft p-3 text-sm">
@@ -93,6 +113,7 @@ function StudentPanel({
             className="mt-2"
             size="sm"
             disabled={!canEdit}
+            aria-describedby={whyId}
             onClick={() =>
               void act(async () => {
                 await call('student.update', { id: s.id, confirmName: true })
@@ -196,6 +217,7 @@ function StudentPanel({
             <Button
               size="sm"
               disabled={!canEdit}
+              aria-describedby={whyId}
               data-testid="student-placement-save"
               onClick={() =>
                 void act(async () => {
@@ -322,6 +344,7 @@ function StudentPanel({
               <Button
                 size="sm"
                 disabled={!canEdit}
+                aria-describedby={whyId}
                 onClick={() =>
                   void act(async () => {
                     await call('student.stillHere', { id: s.id })
@@ -371,12 +394,16 @@ function StudentPanel({
               placeholder="For example, uses a locker in the Senior Centre"
             />
           </Field>
+          <WhyNot id="student-exclude-why-not" className="mt-4 text-right">
+            {reason.trim().length < 3 && 'Type why first (at least 3 letters).'}
+          </WhyNot>
           <div className="mt-6 flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setExcluding(false)}>
               Cancel
             </Button>
             <Button
               disabled={reason.trim().length < 3}
+              aria-describedby={reason.trim().length < 3 ? 'student-exclude-why-not' : undefined}
               onClick={() =>
                 void act(
                   async () => (
@@ -416,6 +443,7 @@ function ExclusionsCard(): React.JSX.Element {
         <Button
           size="sm"
           disabled={!canEdit}
+          aria-describedby={canEdit ? undefined : 'students-locked'}
           onClick={() => setAdding({ kind: 'group', value: '', reason: '' })}
         >
           Exclude a {terms.group.one.toLowerCase()} or {terms.yearLevel.one.toLowerCase()}…
@@ -498,12 +526,21 @@ function ExclusionsCard(): React.JSX.Element {
               />
             </Field>
           </div>
+          <WhyNot id="exclude-why-not" className="mt-4 text-right">
+            {(adding.value.trim() === '' || adding.reason.trim().length < 3) &&
+              'Say what to exclude and why (at least 3 letters).'}
+          </WhyNot>
           <div className="mt-6 flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setAdding(null)}>
               Cancel
             </Button>
             <Button
               disabled={adding.value.trim() === '' || adding.reason.trim().length < 3}
+              aria-describedby={
+                adding.value.trim() === '' || adding.reason.trim().length < 3
+                  ? 'exclude-why-not'
+                  : undefined
+              }
               onClick={() =>
                 void act(
                   async () => (
@@ -529,16 +566,20 @@ function ExclusionsCard(): React.JSX.Element {
 /** Fetched by id, so a student found by quick find shows whatever the list filter. */
 function SelectedStudent({
   id,
+  chosen,
   onClose,
   intent,
   onIntentDone
 }: {
   id: string
+  /** Counts choices, so choosing the same student again brings the panel into view. */
+  chosen: number
   onClose: () => void
   intent: LockerIntent
   onIntentDone: () => void
 }): React.JSX.Element | null {
   const { data: s } = useRpc('student.get', { id })
+  usePanelFocus(s?.id === id ? `${id}:${chosen}` : null)
   if (!s) return null
   return (
     <StudentPanel
@@ -573,7 +614,8 @@ const StudentRow = memo(function StudentRow({
       )}
     >
       <td className="px-4 py-2.5">
-        <button className="text-left font-semibold" onClick={() => onSelect(s.id)}>
+        {/* Its click reaches the row's handler. */}
+        <button className="text-left font-semibold" data-student-id={s.id}>
           {s.lastName}, {s.preferredName || s.firstName}
         </button>
         {s.nameCheck.length > 0 && (
@@ -609,11 +651,25 @@ export function StudentsScreen({
 }): React.JSX.Element {
   const terms = useTerms()
   const canEdit = useCanEdit()
+  const locked = useChangesLockedReason()
+  const whyId = canEdit ? undefined : 'students-locked'
   const [filter, setFilter] = useState<StudentFilter>('current')
   const [search, setSearch] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(focus?.studentId ?? null)
   const [intent, setIntent] = useState<LockerIntent>(focus?.intent ?? null)
   const [adding, setAdding] = useState(false)
+  const [chosen, setChosen] = useState(0)
+  const select = useCallback((id: string) => {
+    setSelectedId(id)
+    setChosen((n) => n + 1)
+  }, [])
+  const closePanel = (): void => {
+    setSelectedId(null)
+    // The row may have gone from this list; then the search box is the way back.
+    const row = document.querySelector<HTMLElement>(`[data-student-id="${selectedId}"]`)
+    ;(row ?? document.querySelector<HTMLElement>('[data-testid="student-search"]'))?.focus()
+  }
+  useEscapeToClose(selectedId ? closePanel : null)
   const { data: counts } = useRpc('students.counts', {})
   // Search once typing pauses, not on every key: each search is a database query
   // and a fresh list for the whole table.
@@ -654,18 +710,28 @@ export function StudentsScreen({
             From your student system. Names, {terms.group.many.toLowerCase()} and year levels update
             with each import.
           </p>
+          <WhyNot id="students-locked" className="mt-1">
+            {!canEdit && locked}
+          </WhyNot>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="lg"
             variant="secondary"
             disabled={!canEdit}
+            aria-describedby={whyId}
             onClick={() => setAdding(true)}
             data-testid="add-student-open"
           >
             <UserPlus size={20} aria-hidden /> Add a student…
           </Button>
-          <Button size="lg" disabled={!canEdit} onClick={onImport} data-testid="start-import">
+          <Button
+            size="lg"
+            disabled={!canEdit}
+            aria-describedby={whyId}
+            onClick={onImport}
+            data-testid="start-import"
+          >
             <FileInput size={20} aria-hidden /> Import students
           </Button>
         </div>
@@ -673,18 +739,18 @@ export function StudentsScreen({
       <AddStudentDialog
         open={adding}
         onClose={() => setAdding(false)}
-        onAdded={(s) => (
-          setAdding(false),
-          setFilter('current'),
-          setSearch(''),
-          setSelectedId(s.id)
-        )}
+        onAdded={(s) => (setAdding(false), setFilter('current'), setSearch(''), select(s.id))}
       />
 
       <div className="flex flex-wrap items-center gap-3">
         <div
           role="tablist"
           aria-label="Show"
+          onKeyDown={tabKeys(
+            filters.map((f) => f.id),
+            'horizontal',
+            setFilter
+          )}
           className="flex flex-wrap gap-1 rounded-2xl bg-surface-muted p-1"
         >
           {filters.map((f) => (
@@ -692,6 +758,7 @@ export function StudentsScreen({
               key={f.id}
               role="tab"
               aria-selected={filter === f.id}
+              tabIndex={filter === f.id ? 0 : -1}
               onClick={() => setFilter(f.id)}
               className={cn(
                 'flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold',
@@ -705,7 +772,7 @@ export function StudentsScreen({
                 className={cn(
                   'rounded-full px-2 py-0.5 text-xs tabular-nums',
                   (f.id === 'possible_leavers' || f.id === 'name_check') && (f.count ?? 0) > 0
-                    ? 'bg-accent text-white'
+                    ? 'bg-accent text-white dark:text-on-brand'
                     : 'bg-black/5'
                 )}
               >
@@ -745,7 +812,12 @@ export function StudentsScreen({
                   <p className="mt-1 text-ink-muted">
                     Import an export from your student system, such as Compass.
                   </p>
-                  <Button className="mt-4" disabled={!canEdit} onClick={onImport}>
+                  <Button
+                    className="mt-4"
+                    disabled={!canEdit}
+                    aria-describedby={whyId}
+                    onClick={onImport}
+                  >
                     Import students
                   </Button>
                 </>
@@ -764,12 +836,7 @@ export function StudentsScreen({
               </thead>
               <tbody>
                 {students?.map((s) => (
-                  <StudentRow
-                    key={s.id}
-                    s={s}
-                    selected={s.id === selectedId}
-                    onSelect={setSelectedId}
-                  />
+                  <StudentRow key={s.id} s={s} selected={s.id === selectedId} onSelect={select} />
                 ))}
               </tbody>
             </table>
@@ -778,9 +845,10 @@ export function StudentsScreen({
         {selectedId && (
           <SelectedStudent
             id={selectedId}
+            chosen={chosen}
             intent={intent}
             onIntentDone={() => setIntent(null)}
-            onClose={() => setSelectedId(null)}
+            onClose={closePanel}
           />
         )}
       </div>

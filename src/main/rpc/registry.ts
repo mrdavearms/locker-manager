@@ -6,6 +6,7 @@ import { isRpcMethod, rpcParams, type RpcMethod, type RpcResults } from '@shared
 import { whileBusy } from '../busy'
 import type { LockerDb } from '../db/db'
 import type { AuditEntry, OperatorContext } from '../db/context'
+import { errorFacts, isAppFault, stackOnly } from '../file/errorFacts'
 import type { DataFileSession, Replayable } from '../file/session'
 
 // Every data request goes through here: the method must be in the shared
@@ -23,6 +24,9 @@ export type Handler<M extends RpcMethod> =
     }
   /** Needs no open file; may be asynchronous (for example reading an Excel file). */
   | { kind: 'pure'; run: (p: Params<M>) => RpcResults[M] | Promise<RpcResults[M]> }
+
+const APP_FAULT_MESSAGE =
+  'Something went wrong inside Locker Manager. Try again. If it happens again, close Locker Manager and open it again.'
 
 export type Handlers = { [M in RpcMethod]: Handler<M> }
 
@@ -68,8 +72,14 @@ export function registerRpc(session: () => DataFileSession, handlers: Handlers):
         )
         return { ok: true, value }
       } catch (error) {
+        // A fault in the app is not a refusal: its text means nothing to the person, and
+        // the log needs to say where it happened. Messages are never logged (errorFacts.ts).
+        if (isAppFault(error)) {
+          log.error(`rpc ${method} failed`, errorFacts(error), stackOnly(error))
+          return { ok: false, message: APP_FAULT_MESSAGE }
+        }
         const message = error instanceof Error ? error.message : String(error)
-        log.info(`rpc ${method} refused`)
+        log.info(`rpc ${method} refused`, errorFacts(error))
         return { ok: false, message }
       }
     }

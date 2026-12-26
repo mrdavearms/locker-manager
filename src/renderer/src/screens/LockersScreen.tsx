@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { Accessibility, Ban, Hash, KeyRound, Lock, Users, X } from 'lucide-react'
 import type { LockerView } from '@shared/locations'
 import { KeyPanel } from '@renderer/lockers/KeyPanel'
@@ -6,11 +6,20 @@ import { LOCK_TYPE_INFO } from '@shared/locks'
 import { Button } from '@renderer/components/Button'
 import { Field, TextInput } from '@renderer/components/Field'
 import { Modal } from '@renderer/components/Modal'
-import { useAction, useCanEdit, useNotify, useTerms } from '@renderer/lib/appContext'
+import { WhyNot } from '@renderer/components/WhyNot'
+import {
+  useAction,
+  useCanEdit,
+  useChangesLockedReason,
+  useNotify,
+  useTerms
+} from '@renderer/lib/appContext'
 import { call, useRpc } from '@renderer/lib/rpc'
 import { CodeReveal } from '@renderer/components/CodeReveal'
 import { ResetList, type LockerIntent } from '@renderer/lockers/LockerActions'
 import { cn } from '@renderer/lib/cn'
+import { useEscapeToClose, usePanelFocus } from '@renderer/lib/detailPanel'
+import { gridStep } from '@renderer/lib/roving'
 
 const CODE_STATUS_TEXT: Record<string, string> = {
   not_applicable: 'No code (keyed or no lock)',
@@ -31,18 +40,26 @@ function tone(l: LockerView): string {
 const LockerTile = memo(function LockerTile({
   l,
   selected,
+  tabbable,
   onSelect
 }: {
   l: LockerView
   selected: boolean
+  /** The one tile of its bank that Tab reaches. */
+  tabbable: boolean
   onSelect: (id: string) => void
 }): React.JSX.Element {
+  const terms = useTerms()
   const holder = l.holders[0]
   return (
     <button
       onClick={() => onSelect(l.id)}
       style={{ gridRow: l.row ?? undefined, gridColumn: l.column ?? undefined }}
-      aria-label={`Locker ${l.number}${holder ? `, ${holder.name}` : ', spare'}${l.status !== 'in_service' ? `, ${l.status.replace(/_/g, ' ')}` : ''}`}
+      // Never a code: this is read aloud.
+      aria-label={`${terms.locker.one} ${l.number}${holder ? `, ${holder.name}` : ', spare'}${l.status !== 'in_service' ? `, ${l.status.replace(/_/g, ' ')}` : ''}${l.accessible ? ', accessible' : ''}`}
+      aria-pressed={selected}
+      tabIndex={tabbable ? 0 : -1}
+      data-locker-id={l.id}
       className={cn(
         'relative flex h-[4.2rem] w-[4.6rem] flex-col items-center justify-center rounded-lg border text-center transition-transform hover:-translate-y-0.5 hover:shadow-[var(--shadow-card)]',
         tone(l),
@@ -62,9 +79,64 @@ const LockerTile = memo(function LockerTile({
       {l.accessible && (
         <Accessibility size={11} className="absolute right-1 top-1 opacity-70" aria-hidden />
       )}
+      {l.status === 'out_of_service' && (
+        <Ban size={11} className="absolute left-1 top-1" data-testid="out-marker" aria-hidden />
+      )}
     </button>
   )
 })
+
+/** One bank of lockers: a single Tab stop, with the arrow keys moving inside it. */
+function BankGrid({
+  list,
+  columns,
+  labelledBy,
+  selectedId,
+  onSelect
+}: {
+  list: LockerView[]
+  columns: number
+  labelledBy: string
+  selectedId: string | null
+  onSelect: (id: string) => void
+}): React.JSX.Element {
+  // The tile the keyboard was last on, so Tab comes back to it.
+  const [current, setCurrent] = useState<string | null>(null)
+  const stop = (
+    list.find((l) => l.id === current) ??
+    list.find((l) => l.id === selectedId) ??
+    list[0]
+  )?.id
+  return (
+    <div
+      role="group"
+      aria-labelledby={labelledBy}
+      data-bank
+      className="grid w-max gap-1.5"
+      style={{ gridTemplateColumns: `repeat(${columns}, 4.6rem)` }}
+      onFocus={(e) => setCurrent((e.target as HTMLElement).dataset['lockerId'] ?? null)}
+      onKeyDown={(e) => {
+        const id = (e.target as HTMLElement).dataset['lockerId']
+        const from = list.findIndex((l) => l.id === id)
+        if (from < 0 || e.altKey || e.ctrlKey || e.metaKey) return
+        const next = gridStep(e.key, list, from, columns)
+        if (next === null) return
+        e.preventDefault()
+        e.currentTarget.querySelectorAll<HTMLElement>('[data-locker-id]')[next]?.focus()
+      }}
+    >
+      {list.map((l) => (
+        <LockerTile
+          key={l.id}
+          l={l}
+          selected={l.id === selectedId}
+          tabbable={l.id === stop}
+          onSelect={onSelect}
+        />
+      ))}
+    </div>
+  )
+}
 
 function LockerPanel({
   l,
@@ -79,6 +151,8 @@ function LockerPanel({
   const notify = useNotify()
   const canEdit = useCanEdit()
   const act = useAction()
+  const locked = useChangesLockedReason()
+  const whyId = canEdit ? undefined : 'locker-locked'
   const only = l.holders.length === 1 ? l.holders[0] : undefined
   const [dialog, setDialog] = useState<'renumber' | 'out' | 'remove' | null>(null)
   const [text, setText] = useState('')
@@ -86,7 +160,8 @@ function LockerPanel({
 
   return (
     <aside
-      className="card sticky top-4 w-full p-6 lg:w-[22rem]"
+      className="card sticky top-4 w-full scroll-mt-4 p-6 lg:w-[22rem]"
+      data-detail-panel
       aria-label={`${terms.locker.one} ${l.number}`}
     >
       <div className="flex items-start justify-between">
@@ -94,7 +169,9 @@ function LockerPanel({
           <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
             {terms.locker.one}
           </p>
-          <h2 className="stencil text-5xl leading-none">{l.number}</h2>
+          <h2 tabIndex={-1} className="stencil text-5xl leading-none">
+            {l.number}
+          </h2>
         </div>
         <button
           className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-muted"
@@ -104,6 +181,9 @@ function LockerPanel({
           <X size={18} />
         </button>
       </div>
+      <WhyNot id="locker-locked" className="mt-3">
+        {!canEdit && locked}
+      </WhyNot>
       <dl className="mt-5 space-y-3 text-sm">
         <div className="flex gap-3">
           <Users size={18} className="text-ink-muted" aria-hidden />
@@ -223,6 +303,7 @@ function LockerPanel({
           <Button
             size="sm"
             disabled={!canEdit}
+            aria-describedby={whyId}
             onClick={() =>
               void act(async () => {
                 await call('locker.update', { id: l.id, status: 'in_service' })
@@ -245,11 +326,17 @@ function LockerPanel({
           size="sm"
           variant="ghost"
           disabled={!canEdit || l.holders.length > 0}
+          aria-describedby={whyId ?? (l.holders.length > 0 ? 'locker-remove-why-not' : undefined)}
           onClick={() => (setReason(''), setDialog('remove'))}
         >
           Remove…
         </Button>
       </div>
+      <WhyNot id="locker-remove-why-not" className="mt-2">
+        {canEdit &&
+          l.holders.length > 0 &&
+          `Move or release its students before removing this ${terms.locker.one.toLowerCase()}.`}
+      </WhyNot>
 
       {dialog === 'out' && (
         <Modal
@@ -275,12 +362,16 @@ function LockerPanel({
               placeholder="For example, door hinge broken"
             />
           </Field>
+          <WhyNot id="oos-why-not" className="mt-4 text-right">
+            {reason.trim().length === 0 && 'Type why first.'}
+          </WhyNot>
           <div className="mt-6 flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setDialog(null)}>
               Cancel
             </Button>
             <Button
               disabled={reason.trim().length === 0}
+              aria-describedby={reason.trim().length === 0 ? 'oos-why-not' : undefined}
               onClick={() =>
                 void act(
                   async () => (
@@ -330,6 +421,10 @@ function LockerPanel({
               />
             </Field>
           </div>
+          <WhyNot id="renum-why-not" className="mt-4 text-right">
+            {(text.trim() === '' || reason.trim().length < 3) &&
+              'Type the new number and why (at least 3 letters).'}
+          </WhyNot>
           <div className="mt-6 flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setDialog(null)}>
               Cancel
@@ -337,6 +432,9 @@ function LockerPanel({
             <Button
               variant="accent"
               disabled={text.trim() === '' || reason.trim().length < 3}
+              aria-describedby={
+                text.trim() === '' || reason.trim().length < 3 ? 'renum-why-not' : undefined
+              }
               onClick={() =>
                 void act(
                   async () => (
@@ -367,6 +465,9 @@ function LockerPanel({
               onChange={(e) => setReason(e.target.value)}
             />
           </Field>
+          <WhyNot id="rm-why-not" className="mt-4 text-right">
+            {reason.trim().length < 3 && 'Type why first (at least 3 letters).'}
+          </WhyNot>
           <div className="mt-6 flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setDialog(null)}>
               Cancel
@@ -374,6 +475,7 @@ function LockerPanel({
             <Button
               variant="danger"
               disabled={reason.trim().length < 3}
+              aria-describedby={reason.trim().length < 3 ? 'rm-why-not' : undefined}
               onClick={() =>
                 void act(
                   async () => (
@@ -411,6 +513,7 @@ export function LockersScreen({
   const { data: lockers } = useRpc('lockers.list', {})
   const [selectedId, setSelectedId] = useState<string | null>(focusLockerId)
   const canEdit = useCanEdit()
+  const locked = useChangesLockedReason()
   const byBank = useMemo(() => {
     const m = new Map<string, LockerView[]>()
     for (const l of lockers ?? []) {
@@ -421,6 +524,18 @@ export function LockersScreen({
     return m
   }, [lockers])
   const selected = lockers?.find((l) => l.id === selectedId) ?? null
+  // Counts choices, so choosing the same locker again brings its panel back into view.
+  const [chosen, setChosen] = useState(0)
+  const select = useCallback((id: string) => {
+    setSelectedId(id)
+    setChosen((n) => n + 1)
+  }, [])
+  const closePanel = (): void => {
+    setSelectedId(null)
+    document.querySelector<HTMLElement>(`[data-locker-id="${selectedId}"]`)?.focus()
+  }
+  usePanelFocus(selected ? `${selected.id}:${chosen}` : null)
+  useEscapeToClose(selected ? closePanel : null)
   const total = lockers?.length ?? 0
   const used = lockers?.filter((l) => l.holders.length > 0).length ?? 0
   const out = lockers?.filter((l) => l.status !== 'in_service').length ?? 0
@@ -437,11 +552,17 @@ export function LockersScreen({
           <Button
             className="mt-3"
             disabled={!canEdit || total === 0}
+            aria-describedby={!canEdit || total === 0 ? 'allocate-why-not' : undefined}
             onClick={onAllocate}
             data-testid="open-allocate"
           >
             Allocate {terms.locker.many.toLowerCase()}…
           </Button>
+          <WhyNot id="allocate-why-not" className="mt-1">
+            {!canEdit
+              ? locked
+              : total === 0 && `Add some ${terms.locker.many.toLowerCase()} first.`}
+          </WhyNot>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-xs text-ink-muted" aria-label="Key">
           <span className="flex items-center gap-1.5">
@@ -454,7 +575,8 @@ export function LockersScreen({
             <span className="size-3 rounded border border-warn/40 bg-warn-soft" /> Reserved
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="size-3 rounded border border-bad/40 bg-bad-soft" /> Out of service
+            <span className="size-3 rounded border border-bad/40 bg-bad-soft" />
+            <Ban size={12} aria-hidden /> Out of service
           </span>
         </div>
       </header>
@@ -485,23 +607,17 @@ export function LockersScreen({
                 const list = byBank.get(b.id) ?? []
                 return (
                   <div key={b.id} className="card overflow-hidden">
-                    <p className="border-b border-line px-5 py-3 font-semibold">
+                    <p id={`bank-${b.id}`} className="border-b border-line px-5 py-3 font-semibold">
                       {b.name} <span className="font-normal text-ink-muted">· {list.length}</span>
                     </p>
                     <div className="overflow-x-auto p-4">
-                      <div
-                        className="grid w-max gap-1.5"
-                        style={{ gridTemplateColumns: `repeat(${b.columns ?? 1}, 4.6rem)` }}
-                      >
-                        {list.map((l) => (
-                          <LockerTile
-                            key={l.id}
-                            l={l}
-                            selected={l.id === selectedId}
-                            onSelect={setSelectedId}
-                          />
-                        ))}
-                      </div>
+                      <BankGrid
+                        list={list}
+                        columns={b.columns ?? 1}
+                        labelledBy={`bank-${b.id}`}
+                        selectedId={selectedId}
+                        onSelect={select}
+                      />
                     </div>
                   </div>
                 )
@@ -513,7 +629,7 @@ export function LockersScreen({
           <LockerPanel
             key={selected.id}
             l={selected}
-            onClose={() => setSelectedId(null)}
+            onClose={closePanel}
             onOpenStudent={onOpenStudent}
           />
         )}

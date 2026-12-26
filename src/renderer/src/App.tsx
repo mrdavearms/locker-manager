@@ -25,6 +25,7 @@ import { UpdateBanner } from './components/UpdateBanner'
 import { ImportWizard } from './import/ImportWizard'
 import { AppContextProvider } from './lib/appContext'
 import { useAppInfo } from './lib/useAppInfo'
+import { useHeadingFocus } from './lib/headingFocus'
 import { versionLine } from './lib/format'
 import { useFileState } from './lib/useFileState'
 import { useUpdateStatus } from './lib/useUpdateStatus'
@@ -152,6 +153,7 @@ export function App(): React.JSX.Element {
   const editingBy = holder ? `${holder.operator} on ${holder.computer}` : null
   const screen: Screen = nav.path === openPath ? nav.screen : 'home'
   const focus = nav.path === openPath ? nav.focus : null
+  useHeadingFocus(file === null ? null : helpOpen ? 'help' : open ? screen : 'welcome')
   const printResets = (): void =>
     setNav({ path: openPath, screen: 'reports', focus: null, report: 'reset_checklist' })
   const setScreen = useCallback(
@@ -256,6 +258,16 @@ export function App(): React.JSX.Element {
   return (
     <RegistrationContext.Provider value={{ view: registration, openRegistration }}>
       <div className="grain flex min-h-full flex-col">
+        <a
+          href="#main"
+          onClick={(e) => {
+            e.preventDefault()
+            document.getElementById('main')?.focus()
+          }}
+          className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-(--radius-control) focus:border focus:border-line-strong focus:bg-surface focus:px-4 focus:py-2 focus:font-semibold"
+        >
+          Skip to main content
+        </a>
         <header className="border-b border-line bg-surface/90 backdrop-blur">
           <div className="mx-auto flex max-w-6xl items-center gap-3 px-6 py-3">
             <LockerMark className="size-9" animate />
@@ -323,7 +335,7 @@ export function App(): React.JSX.Element {
           <PinGateProvider showError={setError}>
             <div className="flex flex-1 flex-col md:flex-row">
               {open && <NavRail screen={screen} onNavigate={setScreen} />}
-              <main className="min-w-0 flex-1">
+              <main id="main" tabIndex={-1} className="min-w-0 flex-1">
                 <div className="mx-auto max-w-6xl">
                   {update.state !== 'idle' && (
                     <div className="px-6 pt-6">
@@ -588,7 +600,7 @@ export function App(): React.JSX.Element {
           open={error !== null}
           onOpenChange={(o) => !o && setError(null)}
           title="That did not work"
-          description="Nothing has been changed."
+          description="Check what is on screen before you try again."
           testId="error-dialog"
         >
           <p data-testid="error-message">{error}</p>

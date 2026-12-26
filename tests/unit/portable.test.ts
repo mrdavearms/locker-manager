@@ -5,8 +5,10 @@ import { getMeta } from '../../src/main/db/context'
 import { LATEST_SCHEMA_VERSION } from '../../src/main/db/migrate'
 import { summarise } from '../../src/main/db/summary'
 import { exportWorkbook, importWorkbook } from '../../src/main/portable/workbook'
+import { privacyView, setPin } from '../../src/main/privacy'
 import { addImage } from '../../src/main/repos/letters'
 import { setLogo } from '../../src/main/repos/school'
+import { setSetting } from '../../src/main/repos/settings'
 import { allocatedDemo } from './fixtures'
 import { testContext } from './helpers'
 
@@ -72,6 +74,36 @@ describe('portable export (SPEC.md 5.5)', () => {
     expect(
       back.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM lock WHERE code_status = 'set'")!.n
     ).toBe(0)
+  })
+
+  it('without codes, carries no PIN: the rebuilt file opens with no PIN set and no codes', async () => {
+    const { db, ctx } = await allocatedDemo()
+    setPin(db, ctx, '4821', null)
+    setSetting(db, ctx, 'groups.sortLast', ['SYNTHETIC'])
+    const hash = JSON.parse(
+      db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'privacy'")!.value
+    ).pinHash as string
+    const cells = async (includeCodes: boolean) => {
+      const wb = new ExcelJS.Workbook()
+      const bytes = await exportWorkbook(db, info(includeCodes))
+      await wb.xlsx.load(Buffer.from(bytes) as unknown as ArrayBuffer)
+      const all: string[] = []
+      wb.eachSheet((ws) => ws.eachRow((row) => row.eachCell((c) => all.push(String(c.value)))))
+      return { bytes, all }
+    }
+
+    const without = await cells(false)
+    expect(without.all).not.toContain('privacy')
+    expect(without.all.filter((c) => c.includes(hash) || c.includes('scrypt$'))).toEqual([])
+    // The other settings are still there.
+    expect(without.all).toContain('groups.sortLast')
+    const back = await importWorkbook(without.bytes, testContext())
+    expect(privacyView(back.db)).toMatchObject({ pinSet: false, required: false })
+    expect(codesByLocker(back.db).size).toBe(0)
+
+    // With codes, the PIN goes with them, as before.
+    const withCodes = await importWorkbook((await cells(true)).bytes, testContext())
+    expect(privacyView(withCodes.db).pinSet).toBe(true)
   })
 
   it('reads each row once, without walking the whole sheet for every row', async () => {

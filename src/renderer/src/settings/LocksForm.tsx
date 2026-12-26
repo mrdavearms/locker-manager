@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Skeleton } from '@renderer/components/Skeleton'
 import { LOCK_TYPE_INFO, LOCK_TYPES, type LockDefaults } from '@shared/locks'
 import { Button } from '@renderer/components/Button'
 import { Field, SectionCard, Select, TextInput } from '@renderer/components/Field'
@@ -103,7 +104,12 @@ export function LocksForm(): React.JSX.Element {
   const [draftDefault, setDraftDefault] = useState<LockDefaults | null>(null)
   const [bankDrafts, setBankDrafts] = useState<Record<string, LockDefaults>>({})
 
-  if (!defaults || !areas) return <SectionCard title="Locks">Loading…</SectionCard>
+  if (!defaults || !areas)
+    return (
+      <SectionCard title="Locks">
+        <Skeleton />
+      </SectionCard>
+    )
   const d = draftDefault ?? defaults
 
   const bankType = (bankId: string): string => {

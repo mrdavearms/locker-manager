@@ -229,9 +229,15 @@ export async function heartbeat(d: LockDeps): Promise<HeartbeatResult> {
   return { result: 'ok' }
 }
 
-/** Removes the lock if it is still ours. */
-export async function releaseLock(d: Pick<LockDeps, 'fs' | 'lockPath' | 'me'>): Promise<void> {
+/**
+ * Removes the lock if it is still ours. `mayRemove` is asked at the last moment: reading
+ * the lock can take minutes on a share that has stopped answering.
+ */
+export async function releaseLock(
+  d: Pick<LockDeps, 'fs' | 'lockPath' | 'me'> & { mayRemove?: () => boolean }
+): Promise<void> {
   const existing = await readLock(d.fs, d.lockPath)
+  if (d.mayRemove && !d.mayRemove()) return
   if (existing.kind === 'ok' && existing.info.sessionId === d.me.sessionId) {
     try {
       await d.fs.unlink(d.lockPath)

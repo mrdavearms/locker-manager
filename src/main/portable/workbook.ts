@@ -17,6 +17,7 @@ import { compareLockerNumbers } from '../locations/lockerNumbers'
 // - Pictures and very long text go on "Files" in pieces, referenced as file:<id>.
 // - Codes are written as plain text only when the person exporting ticks the box;
 //   the code key itself is never exported. Importing makes a new key.
+// - The PIN setting (a hash a short PIN can be guessed from) goes only with the codes.
 
 const MARKER = 'Locker Manager portable export'
 const CHUNK = 30_000
@@ -173,6 +174,7 @@ export async function exportWorkbook(db: LockerDb, info: ExportInfo): Promise<Ui
     )
     for (const r of rows) {
       if (table === 'meta' && SKIP_META.has(String(r.key))) continue
+      if (table === 'settings' && r.key === 'privacy' && !info.includeCodes) continue
       ws.addRow(
         cols.map((c) => {
           const v = r[c.name]

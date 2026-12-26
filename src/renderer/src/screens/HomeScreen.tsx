@@ -10,6 +10,7 @@ import { ProblemsPanel } from '@renderer/components/ProblemsPanel'
 import { GettingStarted } from '@renderer/onboarding/GettingStarted'
 import type { Screen } from '@renderer/components/NavRail'
 import { ResetList, type LockerIntent } from '@renderer/lockers/LockerActions'
+import { useTerms } from '@renderer/lib/appContext'
 import { plural } from '@renderer/lib/format'
 import { useRegistration } from '@renderer/lib/registration'
 import type { OpenFileState } from '@renderer/lib/useFileState'
@@ -46,7 +47,7 @@ function SchoolName({ state, onError }: Props): React.JSX.Element {
           value={name}
           maxLength={120}
           onChange={(e) => setName(e.target.value)}
-          className="h-12 min-w-[18rem] flex-1 rounded-xl border border-white/30 bg-white/10 px-4 font-display text-2xl text-on-panel"
+          className="h-10 min-w-[18rem] flex-1 rounded-(--radius-control) border border-on-panel/60 bg-white/10 px-4 font-display text-2xl text-on-panel"
         />
         <Button variant="accent" type="submit" disabled={name.trim().length === 0}>
           <Check size={18} aria-hidden /> Save
@@ -63,7 +64,7 @@ function SchoolName({ state, onError }: Props): React.JSX.Element {
   }
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <h1 data-testid="school-name" className="text-[2.2rem] font-semibold leading-tight">
+      <h1 data-testid="school-name" className="text-heading font-semibold leading-tight">
         {state.summary.schoolName}
       </h1>
       {state.summary.demo && <DemoBadge onPanel />}
@@ -100,11 +101,12 @@ export function HomeScreen({
   onHideChecklist: () => void
 }): React.JSX.Element {
   const { openRegistration } = useRegistration()
+  const terms = useTerms()
   const c = state.summary.counts
   const stats = [
-    { label: 'Lockers', value: c.lockers },
+    { label: terms.locker.many, value: c.lockers },
     { label: 'Students', value: c.students },
-    { label: 'Have a locker', value: c.currentAssignments },
+    { label: `Have a ${terms.locker.one.toLowerCase()}`, value: c.currentAssignments },
     { label: 'Changes in the history', value: c.historyEntries }
   ]
   const backupProblem = state.problems.find((p) => p.kind === 'backup_failed')
@@ -112,8 +114,8 @@ export function HomeScreen({
   const lockProblem = state.problems.find((p) => p.kind === 'lock_failed')
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 px-6 py-8">
-      <section className="relative overflow-hidden rounded-[28px] bg-panel px-8 py-7 text-on-panel shadow-[var(--shadow-lift)] animate-rise">
+    <div className="mx-auto w-full max-w-6xl space-y-4 px-6 py-5">
+      <section className="relative overflow-hidden rounded-(--radius-panel) bg-panel px-7 py-5 text-on-panel shadow-[var(--shadow-lift)] animate-rise">
         <div
           className="perforated absolute inset-y-0 right-0 w-1/2 opacity-30 [mask-image:linear-gradient(to_left,black,transparent)]"
           aria-hidden
@@ -125,17 +127,17 @@ export function HomeScreen({
             </p>
             <VersionLabel className="text-xs opacity-75" />
           </div>
-          <div className="mt-1.5">
+          <div className="mt-1">
             <SchoolName key={state.summary.schoolName} state={state} onError={onError} />
           </div>
-          <dl className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+          <dl className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
             {stats.map((s) => (
               <div
                 key={s.label}
-                className="rounded-2xl bg-white/[0.08] px-4 py-3 ring-1 ring-white/10"
+                className="rounded-(--radius-card) bg-white/[0.08] px-4 py-2 ring-1 ring-white/10"
               >
                 <dt className="text-sm opacity-80">{s.label}</dt>
-                <dd className="stencil text-[2.4rem] leading-none tabular-nums">
+                <dd className="stencil text-display leading-none tabular-nums">
                   {s.value.toLocaleString('en-AU')}
                 </dd>
               </div>

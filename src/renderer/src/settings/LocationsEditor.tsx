@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { EmptyState } from '@renderer/components/EmptyState'
 import { ChevronRight, Plus, Trash2 } from 'lucide-react'
 import type { AreaView } from '@shared/locations'
 import { Button } from '@renderer/components/Button'
@@ -84,6 +85,8 @@ export function LocationsEditor({
       description={`An ${terms.area.one.toLowerCase()} is a group of ${terms.bank.many.toLowerCase()} with a purpose, such as "Year 7 side". A ${terms.bank.one.toLowerCase()} is a row or wall of ${terms.locker.many.toLowerCase()}.`}
       actions={
         <Button
+          // In set-up with nothing yet, the quick start above holds the main button.
+          variant={hideEmptyHint && areas?.length === 0 ? 'secondary' : 'primary'}
           disabled={!canEdit}
           onClick={() => setDialog({ kind: 'new-area' })}
           data-testid="add-area"
@@ -93,9 +96,12 @@ export function LocationsEditor({
       }
     >
       {areas?.length === 0 && !hideEmptyHint && (
-        <p className="rounded-xl bg-surface-muted p-5 text-sm text-ink-muted">
-          Nothing yet. Start by adding an {terms.area.one.toLowerCase()}, such as “Year 7 side”.
-        </p>
+        <EmptyState
+          title="Nothing yet."
+          className="rounded-(--radius-control) bg-surface-muted py-5"
+        >
+          Start by adding an {terms.area.one.toLowerCase()}, such as “Year 7 side”.
+        </EmptyState>
       )}
       <ul className="space-y-4">
         {areas?.map((area) => (
@@ -165,6 +171,7 @@ export function LocationsEditor({
                     </Button>
                     <Button
                       size="sm"
+                      variant="secondary"
                       disabled={!canEdit}
                       onClick={() =>
                         setDialog({ kind: 'add-lockers', bankId: b.id, bankName: b.name })

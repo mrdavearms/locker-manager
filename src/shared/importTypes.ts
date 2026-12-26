@@ -28,6 +28,8 @@ export const IMPORT_FIELD_LABELS: Record<ImportField, string> = {
 export interface SheetPreview {
   name: string
   rowCount: number
+  /** The sheet had more rows than an import reads; rowCount is how many were read. */
+  truncated: boolean
   /** The first rows, as text, for the operator to see. */
   rows: string[][]
 }
@@ -137,6 +139,7 @@ export interface ImportAnalysis {
   problems: ImportProblem[]
   newStudents: ImportedStudentView[]
   changed: ChangedStudent[]
+  /** Always empty when an imported sheet was cut off: students in the unread rows are not leavers. */
   leavers: LeaverCandidate[]
   unchanged: number
   yearLevelsCovered: string[]

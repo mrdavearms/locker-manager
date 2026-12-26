@@ -15,23 +15,38 @@ import { Field, SectionCard, Select, TextInput } from '@renderer/components/Fiel
 import { useAction, useCanEdit, useTerms } from '@renderer/lib/appContext'
 import type { Screen } from '@renderer/components/NavRail'
 import { cn } from '@renderer/lib/cn'
+import { listText, parseList } from '@renderer/lib/list'
 import { plural } from '@renderer/lib/format'
 import { call, useRpc } from '@renderer/lib/rpc'
 
 // SPEC.md 4.4: rules, a draft to check and rearrange, then commit.
 
-const GROUP_COLOURS = [
-  '#dceae9',
-  '#fbe5d8',
-  '#e3ecd5',
-  '#e7e0f3',
-  '#fbefcf',
-  '#d9e8f6',
-  '#f6dde6',
-  '#e9e4d8',
-  '#d6efe8',
-  '#f0e3d2'
-]
+/** The group fills from the design system, light and dark. */
+const GROUP_COLOURS = Array.from({ length: 10 }, (_, i) => `var(--color-group-${i + 1})`)
+
+/** A comma-separated list, typed freely and stored as its items. */
+function ListInput({
+  value,
+  onChange,
+  ...rest
+}: {
+  id: string
+  value: string[]
+  placeholder?: string
+  onChange: (items: string[]) => void
+}): React.JSX.Element {
+  const [typed, setTyped] = useState(value.join(', '))
+  return (
+    <TextInput
+      {...rest}
+      value={listText(typed, value)}
+      onChange={(e) => {
+        setTyped(e.target.value)
+        onChange(parseList(e.target.value))
+      }}
+    />
+  )
+}
 
 /** The four order settings, for the usual order and for a line's own order. */
 function OrderFields({
@@ -138,11 +153,6 @@ function PlanEditor({
         return rest
       })
     })
-  const csv = (t: string): string[] =>
-    t
-      .split(',')
-      .map((x) => x.trim())
-      .filter(Boolean)
   return (
     <div className="space-y-6">
       <SectionCard
@@ -195,19 +205,19 @@ function PlanEditor({
                   label={`${terms.yearLevel.many} (blank for all)`}
                   htmlFor={`rule-years-${i}`}
                 >
-                  <TextInput
+                  <ListInput
                     id={`rule-years-${i}`}
-                    value={r.yearLevels.join(', ')}
+                    value={r.yearLevels}
                     placeholder="7"
-                    onChange={(e) => setRule(i, { yearLevels: csv(e.target.value) })}
+                    onChange={(yearLevels) => setRule(i, { yearLevels })}
                   />
                 </Field>
                 <Field label={`${terms.group.many} (blank for all)`} htmlFor={`rule-groups-${i}`}>
-                  <TextInput
+                  <ListInput
                     id={`rule-groups-${i}`}
-                    value={r.groups.join(', ')}
+                    value={r.groups}
                     placeholder="07A, 07B"
-                    onChange={(e) => setRule(i, { groups: csv(e.target.value) })}
+                    onChange={(groups) => setRule(i, { groups })}
                   />
                 </Field>
                 <Field label={`Into ${terms.area.one.toLowerCase()}`} htmlFor={`rule-area-${i}`}>
@@ -285,10 +295,10 @@ function PlanEditor({
             hint="For example HUB"
             htmlFor="plan-last"
           >
-            <TextInput
+            <ListInput
               id="plan-last"
-              value={plan.groupsLast.join(', ')}
-              onChange={(e) => onChange({ ...plan, groupsLast: csv(e.target.value) })}
+              value={plan.groupsLast}
+              onChange={(groupsLast) => onChange({ ...plan, groupsLast })}
             />
           </Field>
           <label className="flex items-center gap-3 self-end pb-2 text-sm">
@@ -384,9 +394,9 @@ function DraftPreview({
                             background: s ? groupColour(s.group) : undefined
                           }}
                           className={cn(
-                            'flex h-16 flex-col items-center justify-center rounded-md border px-1 text-center text-[0.68rem] leading-tight text-[#17222b]',
+                            'flex h-16 flex-col items-center justify-center rounded-md border px-1 text-center text-[0.68rem] leading-tight text-ink',
                             s
-                              ? 'border-black/10'
+                              ? 'border-line-strong'
                               : existing
                                 ? 'border-line bg-surface-muted text-ink-muted'
                                 : blocked
@@ -406,7 +416,7 @@ function DraftPreview({
                                   ? 'out'
                                   : 'spare'}
                           </span>
-                          {s && <span className="opacity-70">{s.groupDisplay}</span>}
+                          {s && <span>{s.groupDisplay}</span>}
                         </button>
                       )
                     })}

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { brand } from '@shared/brand'
 import { DEFAULT_TERMS, type Terminology } from '@shared/terminology'
+import { changesLockedReason } from './whyNot'
 
 interface AppContextValue {
   revision: number
@@ -78,6 +79,8 @@ export function useLockedReason(): string {
     return `Codes and letters are locked while ${editingBy} edits the file. Ask them to look it up, or wait until they close it.`
   return 'Codes and letters are locked while this file is read-only.'
 }
+/** Why changes are unavailable, for the line beside a greyed button. */
+export const useChangesLockedReason = (): string => changesLockedReason(useContext(Ctx))
 export const useTerms = (): Terminology => useContext(Ctx).terms
 export const useNotify = (): ((text: string, opts?: { undo?: boolean }) => void) =>
   useContext(Ctx).notify

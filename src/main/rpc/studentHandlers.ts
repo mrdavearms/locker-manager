@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { FileSettings, ImportOptions } from '@shared/importTypes'
 import type { LockerDb } from '../db/db'
-import { analyseImport, buildStudents } from '../import/analyse'
+import { analyseImport, anyCutOff, buildStudents } from '../import/analyse'
 import { applyImport } from '../import/apply'
 import { importWorkerPath, parseInWorker } from '../import/parseInWorker'
 import {
@@ -127,7 +127,10 @@ export const studentHandlers: Pick<Handlers, StudentKeys> = {
       })
       setSetting(db, ctx, 'import.options', {
         particles: p.options.particles,
-        wholeSchool: p.options.wholeSchool
+        // A cut-off list says nothing about the whole school, so the saved choice stays.
+        wholeSchool: anyCutOff(files, p.files as FileSettings[])
+          ? importOptions(db).wholeSchool
+          : p.options.wholeSchool
       })
       setSetting(db, ctx, 'groups.displayMap', { ...groupMap(db), ...p.options.groupMap })
       const saved = { ...savedMappings(db) }

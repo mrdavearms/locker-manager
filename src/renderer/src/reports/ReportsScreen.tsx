@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { Checkbox } from '@renderer/components/Choice'
+import { Skeleton } from '@renderer/components/Skeleton'
 import { Archive, FileDown, FileSpreadsheet, Printer, ShieldAlert, Table2 } from 'lucide-react'
 import {
   REPORTS,
@@ -155,16 +157,16 @@ export function ReportsScreen({
                 }}
                 className={cn(
                   'block w-full px-4 py-3 text-left transition-colors',
-                  r === id ? 'bg-panel text-on-panel' : 'hover:bg-surface-muted'
+                  r === id
+                    ? 'bg-selected shadow-[inset_4px_0_0_var(--color-accent)]'
+                    : 'hover:bg-surface-muted'
                 )}
               >
                 <span className="flex items-center gap-2 font-semibold">
                   {REPORTS[r].codes === 'always' && <ShieldAlert size={15} aria-hidden />}
                   {REPORTS[r].title}
                 </span>
-                <span
-                  className={cn('mt-0.5 block text-xs', r === id ? 'opacity-85' : 'text-ink-muted')}
-                >
+                <span className="mt-0.5 block text-xs text-ink-muted">
                   {REPORTS[r].description}
                 </span>
               </button>
@@ -203,8 +205,7 @@ export function ReportsScreen({
               )}
               {info.codes === 'optional' && (
                 <label className="flex items-center gap-2 pb-2 text-sm">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={includeCodes}
                     onChange={(e) => {
                       setIncludeCodes(e.target.checked)
@@ -224,8 +225,7 @@ export function ReportsScreen({
                   the paper locked away and shred it when finished.
                 </p>
                 <label className="mt-3 flex items-center gap-2">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={understood}
                     onChange={(e) => setUnderstood(e.target.checked)}
                     data-testid="report-understood"
@@ -279,7 +279,11 @@ export function ReportsScreen({
               {saved}
               {saved.toLowerCase().endsWith('.pdf') && (
                 <div className="mt-2">
-                  <Button size="sm" onClick={() => void window.api.openPdf(saved)}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void window.api.openPdf(saved)}
+                  >
                     Open the PDF
                   </Button>
                 </div>
@@ -291,6 +295,7 @@ export function ReportsScreen({
               {problem}
             </Banner>
           )}
+          {!preview && !problem && <Skeleton lines={6} className="card p-5" />}
           {preview && (
             <>
               <p className="text-sm text-ink-muted" data-testid="report-rows">
@@ -305,11 +310,7 @@ export function ReportsScreen({
             description="The whole file as one Excel workbook: a sheet for each part, readable by people. Keep it as an archive, or use it to move to another system. It can be turned back into a data file from the Welcome screen."
           >
             <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={exportCodes}
-                onChange={(e) => setExportCodes(e.target.checked)}
-              />
+              <Checkbox checked={exportCodes} onChange={(e) => setExportCodes(e.target.checked)} />
               Include lock codes (the workbook is then CONFIDENTIAL, and every code is recorded)
             </label>
             <div className="mt-4">

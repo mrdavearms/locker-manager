@@ -239,7 +239,8 @@ kept as a named backup first.
 - The whole-file export is an Excel workbook with a "Read me" sheet, a "Lockers" summary,
   one sheet per database table, and a "Files" sheet holding pictures in base64 pieces. The
   key that protects codes in the data file is never exported. Codes are included as plain
-  text only if the person exporting ticks the box. Rebuilding a data file from the workbook
+  text only if the person exporting ticks the box. Without codes, the PIN setting is left out too.
+  Rebuilding a data file from the workbook
   makes a new file with its own identity and a new key; the original data file is not
   touched.
 - Pictures for letters are stored inside the data file (PNG, JPEG or SVG, up to 3 MB each).
@@ -314,7 +315,9 @@ the data file.
 ## Privacy settings in the data file
 
 - **PIN for codes**: stored as a salted scrypt hash, never the PIN. After five wrong tries the
-  app waits 30 seconds before the next try. A correct PIN lasts 10 minutes, in memory only, on that computer.
+  app waits 30 seconds before the next try. Wrong tries are counted for each PIN in this computer's
+  `preferences.json` (never the PIN or its hash), so a restart or a practice copy does not
+  clear them; deleting that file does. A correct PIN lasts 10 minutes, in memory only, on that computer.
 - **Hide codes after**: 10 seconds to 2 minutes, 30 seconds by default.
 - Codes in the file are encrypted with AES-256-GCM using a key kept in the same file. This
   stops casual reading of the file in a database tool. It does not protect against someone
@@ -351,7 +354,7 @@ to the shortcut that starts Locker Manager.
 
 | What | Windows | macOS |
 |---|---|---|
-| Preferences (operator name, recent files with school names, appearance, update choices, copies the user chose to ignore, start-up counts, whether the tour and getting-started list were seen or hidden) | `%AppData%\Locker Manager\preferences.json` | `~/Library/Application Support/Locker Manager/preferences.json` |
+| Preferences (operator name, recent files with school names, appearance, update choices, copies the user chose to ignore, start-up counts, wrong PIN tries, whether the tour and getting-started list were seen or hidden) | `%AppData%\Locker Manager\preferences.json` | `~/Library/Application Support/Locker Manager/preferences.json` |
 | Practice copy (replaced each time practice starts) | `%AppData%\Locker Manager\Practice\` | `~/Library/Application Support/Locker Manager/Practice/` |
 | Demo school (rebuilt every time it is opened) | `%AppData%\Locker Manager\Demo\` | `~/Library/Application Support/Locker Manager/Demo/` |
 

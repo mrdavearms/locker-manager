@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Skeleton } from '@renderer/components/Skeleton'
 import { ShieldCheck } from 'lucide-react'
 import { Banner } from '@renderer/components/Banner'
 import { Button } from '@renderer/components/Button'
@@ -17,7 +18,12 @@ export function PrivacyForm(): React.JSX.Element {
   const [pin, setPin] = useState('')
   const [again, setAgain] = useState('')
   const [done, setDone] = useState<string | null>(null)
-  if (!v) return <SectionCard title="Privacy">Loading…</SectionCard>
+  if (!v)
+    return (
+      <SectionCard title="Privacy">
+        <Skeleton />
+      </SectionCard>
+    )
   const valid = /^\d{4,8}$/.test(pin) && pin === again
   const save = (next: string | null): void =>
     void act(async () => {

@@ -22,6 +22,22 @@ const FOOTER = /^(total|totals|count|records?|students?|end of report|page \d+)\
 interface Built {
   students: ImportedStudentView[]
   problems: ImportProblem[]
+  /** Some rows were never read, so a missing student may not be missing at all. */
+  truncated: boolean
+}
+
+/**
+ * Whether any sheet being imported was cut off. A file with no usable settings counts
+ * if any of its sheets was: what the window leaves out must not hide unread rows.
+ */
+export function anyCutOff(
+  files: readonly ParsedFile[],
+  settings: readonly FileSettings[]
+): boolean {
+  return files.some((f, i) => {
+    const sheet = f.sheets[settings[i]?.sheetIndex ?? -1]
+    return sheet ? sheet.truncated : f.sheets.some((s) => s.truncated)
+  })
 }
 
 /** Turns each file's rows into students, with problems found on the way. */
@@ -177,7 +193,7 @@ export function buildStudents(
       students.push(student)
     }
   })
-  return { students, problems }
+  return { students, problems, truncated: anyCutOff(files, settings) }
 }
 
 interface ExistingStudent {
@@ -284,7 +300,7 @@ export function analyseImport(db: LockerDb, built: Built, opts: ImportOptions): 
     ...new Set(built.students.map((s) => s.yearLevel).filter((y): y is string => y !== null))
   ].sort((a, b) => Number(a) - Number(b))
   const importedIds = new Set(built.students.map((s) => s.externalId))
-  const leavers: LeaverCandidate[] = existing
+  const leavers: LeaverCandidate[] = (built.truncated ? [] : existing)
     .filter((e) => e.active === 1 && !importedIds.has(e.external_id))
     // Only year levels this import covers, unless it is the whole school.
     .filter(

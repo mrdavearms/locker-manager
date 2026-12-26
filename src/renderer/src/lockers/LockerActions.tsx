@@ -6,10 +6,12 @@ import { CodeBoxes, CodeReveal } from '@renderer/components/CodeReveal'
 import { Field, Select, TextInput } from '@renderer/components/Field'
 import { Modal } from '@renderer/components/Modal'
 import { QuickFind } from '@renderer/components/QuickFind'
+import { WhyNot } from '@renderer/components/WhyNot'
 import { useCodeGate } from '@renderer/components/PinGate'
 import {
   useAction,
   useCanEdit,
+  useChangesLockedReason,
   useLockedReason,
   useNotify,
   useTerms
@@ -117,6 +119,16 @@ function LockerChooser({
   )
 }
 
+/** Why a locker cannot be given yet, under the dialog's choice. */
+function ChooserWhyNot({ lockerId }: { lockerId: string | null }): React.JSX.Element | null {
+  const terms = useTerms()
+  return (
+    <WhyNot id="chooser-why-not" className="mt-4 text-right">
+      {!lockerId && `Choose a spare ${terms.locker.one.toLowerCase()} first.`}
+    </WhyNot>
+  )
+}
+
 /** Everything that can happen to a student's locker, in one card (SPEC.md 4.4 and 4.5). */
 export function StudentLockerCard({
   s,
@@ -129,6 +141,8 @@ export function StudentLockerCard({
 }): React.JSX.Element {
   const terms = useTerms()
   const canEdit = useCanEdit()
+  // The panel this card sits in shows the line the buttons point at.
+  const whyId = canEdit ? undefined : 'student-locked'
   const act = useAction()
   const notify = useNotify()
   const { data: allLockers } = useRpc('lockers.list', {})
@@ -177,6 +191,7 @@ export function StudentLockerCard({
               size="sm"
               variant="secondary"
               disabled={!canEdit}
+              aria-describedby={whyId}
               onClick={() => setDialog('move')}
             >
               <MoveRight size={15} aria-hidden /> Move…
@@ -185,6 +200,7 @@ export function StudentLockerCard({
               size="sm"
               variant="secondary"
               disabled={!canEdit}
+              aria-describedby={whyId}
               onClick={() => setDialog('swap')}
             >
               <ArrowLeftRight size={15} aria-hidden /> Swap…
@@ -193,6 +209,7 @@ export function StudentLockerCard({
               size="sm"
               variant="secondary"
               disabled={!canEdit}
+              aria-describedby={whyId}
               onClick={() => setDialog('recode')}
             >
               <KeyRound size={15} aria-hidden /> New code…
@@ -201,6 +218,7 @@ export function StudentLockerCard({
               size="sm"
               variant="secondary"
               disabled={!canEdit}
+              aria-describedby={whyId}
               onClick={() => setDialog('leave')}
             >
               <UserMinus size={15} aria-hidden /> Has left…
@@ -218,6 +236,7 @@ export function StudentLockerCard({
             <Button
               size="sm"
               disabled={!canEdit}
+              aria-describedby={whyId}
               onClick={() => setDialog('assign')}
               data-testid="give-locker"
             >
@@ -235,12 +254,14 @@ export function StudentLockerCard({
           description="They get the locker and a code for its lock."
         >
           <LockerChooser studentId={s.id} value={lockerId} onChange={setLockerId} />
+          <ChooserWhyNot lockerId={lockerId} />
           <div className="mt-6 flex justify-end gap-2">
             <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
             <Button
               disabled={!lockerId}
+              aria-describedby={lockerId ? undefined : 'chooser-why-not'}
               data-testid="confirm-assign"
               onClick={() =>
                 void act(async () => {
@@ -277,12 +298,14 @@ export function StudentLockerCard({
               />
             </Field>
           </div>
+          <ChooserWhyNot lockerId={lockerId} />
           <div className="mt-6 flex justify-end gap-2">
             <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
             <Button
               disabled={!lockerId}
+              aria-describedby={lockerId ? undefined : 'chooser-why-not'}
               onClick={() =>
                 void act(async () => {
                   const r = await call('student.move', {
@@ -401,12 +424,16 @@ export function StudentLockerCard({
               placeholder="For example, a friend saw the code"
             />
           </Field>
+          <WhyNot id="recode-why-not" className="mt-4 text-right">
+            {reason.trim().length < 3 && 'Type why first (at least 3 letters).'}
+          </WhyNot>
           <div className="mt-6 flex justify-end gap-2">
             <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
             <Button
               disabled={reason.trim().length < 3}
+              aria-describedby={reason.trim().length < 3 ? 'recode-why-not' : undefined}
               onClick={() =>
                 void act(async () => {
                   const r = await call('codes.recode', { lockerId: s.locker!.id, reason })
@@ -491,6 +518,7 @@ export function ResetList({
 }): React.JSX.Element | null {
   const terms = useTerms()
   const canEdit = useCanEdit()
+  const locked = useChangesLockedReason()
   const act = useAction()
   const notify = useNotify()
   const gate = useCodeGate()
@@ -564,6 +592,7 @@ export function ResetList({
         <Button
           size="sm"
           disabled={!canEdit || chosen.length === 0}
+          aria-describedby={!canEdit || chosen.length === 0 ? 'reset-why-not' : undefined}
           onClick={() =>
             void act(async () => {
               const n = await call('codes.resetDoneMany', { lockIds: chosen })
@@ -580,6 +609,9 @@ export function ResetList({
           </Button>
         )}
       </div>
+      <WhyNot id="reset-why-not" className="mt-2">
+        {!canEdit ? locked : chosen.length === 0 && 'Tick the locks you have reset to mark them.'}
+      </WhyNot>
       <ul className="mt-4 divide-y divide-line">
         {tasks.map((t) => (
           <li key={t.lockId} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
@@ -609,6 +641,7 @@ export function ResetList({
               <Button
                 size="sm"
                 disabled={!canEdit}
+                aria-describedby={canEdit ? undefined : 'reset-why-not'}
                 data-testid="issue-code"
                 onClick={() =>
                   void act(async () => {
@@ -624,6 +657,7 @@ export function ResetList({
               <Button
                 size="sm"
                 disabled={!canEdit}
+                aria-describedby={canEdit ? undefined : 'reset-why-not'}
                 onClick={() =>
                   void act(async () => {
                     await call('codes.resetDone', { lockId: t.lockId })

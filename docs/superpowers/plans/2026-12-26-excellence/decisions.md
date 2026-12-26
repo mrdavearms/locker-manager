@@ -1,0 +1,19 @@
+# Decisions log: excellence plan
+
+Dave approved the plan on 26 Dec 2026 ("Approve the plan"), in answer to "Do you approve the
+plan, with the public draft pull request for Windows and Mac testing?".
+
+| Date | Decision | Why |
+|---|---|---|
+| 26 Dec | This session coordinates; the other LockerManager session stays stopped. | Two coordinators in one repository collide. |
+| 26 Dec | File-safety and code-privacy fixes may be made on the work branch. Updater, release workflows, migrations, data-file format, registration service, signing, `managed.ts` and the app icon are not edited. | Dave's default; see plan "Hard limits". |
+| 26 Dec | Features: leavers and padlocks. Notes, past holders and others are stretch work. | Dave's default. |
+| 26 Dec | Visual: keep "Enamel and steel" and finish it. A teal icon is a proposal only. | Dave's default. |
+| 26 Dec | Money limit A$0. | No task needs a paid service. |
+| 26 Dec | Models: coordinator on the session model, High-risk tasks on Opus, clear tasks on Sonnet (`plan-builder`), mechanical jobs on Haiku. Two builders at a time. | Dave asked for less Fable and less load on the Mac. |
+| 26 Dec | The work branch is pushed and the draft pull request opened only after Streams A and B are integrated. | The repository is public; Tasks 8 and 9 describe two small privacy weaknesses, so they are fixed before the branch is visible. |
+| 26 Dec | Review follows `sonnet-build`: a fresh Opus review for Streams A and B at integration, then one `/code-review` (high) and one `/security-review` on the branch. No review per task. | Dave's standing rule; his brief asked for more, and the difference was put to him in the plan. |
+| 26 Dec | "Phone sizes" from the brief are replaced by a 900 by 640 window and 200% text. | Desktop app only. |
+| 26 Dec | The permission settings were not pasted before the start, so the plan's deny list is followed by hand. | Claude must not edit its own permission settings. |
+| 26 Dec | Nothing that opens a window runs on Dave's Mac: no Playwright, no screenshots, no Electron self-test, no `npm run dev`. Helpers use unit tests, type-check, lint and build only. End-to-end tests run on GitHub through the draft pull request. | Dave: test windows were taking focus and stopping him working. He chose "finish it, tests on GitHub". |
+| 26 Dec | The PIN wrong-try count is keyed on a value derived from the stored PIN record, not on `file_id`. | A practice copy keeps the PIN but gets a new `file_id`, which gave fresh guesses. |

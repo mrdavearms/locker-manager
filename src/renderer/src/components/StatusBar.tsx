@@ -1,6 +1,7 @@
 import { Archive, Copy, Eye, FolderOpen, PencilLine, X } from 'lucide-react'
 import type { OpenFileState } from '@renderer/lib/useFileState'
 import { formatWhen } from '@renderer/lib/format'
+import { readOnlyStatus } from '@renderer/lib/readOnlyWording'
 import { cn } from '@renderer/lib/cn'
 import { VersionLabel } from './VersionLabel'
 
@@ -13,7 +14,7 @@ interface Props {
 }
 
 function saveText(s: OpenFileState): string {
-  if (s.mode === 'read_only') return `Up to date as of ${formatWhen(s.openedAt)}`
+  if (s.mode === 'read_only') return readOnlyStatus(s.openedAt, s.unsavedOnlyHere)
   if (s.conflict && s.conflict.reason !== 'copy') return 'Not saved: sort out the conflict'
   if (s.saving) return 'Saving…'
   if (s.dirty) return 'Unsaved changes'
@@ -45,6 +46,7 @@ export function StatusBar({ state, onBackups, onClose, onCopies }: Props): React
           {state.fileName}
         </span>
         <span
+          role="status"
           data-testid="save-status"
           className={cn('shrink-0 tabular-nums', state.dirty ? 'text-warn' : 'text-ink-muted')}
         >

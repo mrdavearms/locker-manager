@@ -404,6 +404,8 @@ with a student ID, first name and last name.
 1. Click **Students** on the left, then **Import students**.
 2. Click **Choose files…** and pick your export files (you can pick several), or drag them in.
    You can also copy rows from Excel and paste them into the box on the right.
+   Up to 20,000 rows are read from each file. If a file has more, a yellow bar says so and
+   possible leavers are not listed for that import: split the list into smaller files.
 3. Click **Read the files**.
 4. **Columns**: the app recognises Compass and most other systems and matches the columns.
    Check the highlighted row is the heading row; if not, click the right row. If a file holds
@@ -782,7 +784,7 @@ CONFIDENTIAL and every code is recorded.
 **To make a new data file from an export**: close the open file, then on the Welcome screen
 click **Make a new file from it…**. Choose the workbook, then where to save the new file.
 The workbook is never changed. If the export had no codes, every lock is marked as needing a
-new code.
+new code, and the new file has no PIN: set one again in **Settings**, **Privacy**.
 
 ## Start next year
 
@@ -842,7 +844,8 @@ When the list is empty, Home says **Nothing needs attention**.
 From then on, anyone who shows, prints or exports a code is asked for the PIN first, on
 every computer. After the PIN, codes can be shown for 10 minutes on that computer.
 
-After five wrong PINs in a row, the app waits 30 seconds before you can try again. If your
+After five wrong PINs in a row, the app waits 30 seconds before you can try again. Closing the
+file or the app does not skip the wait or start the count again. If your
 IT team requires a PIN, Settings, Privacy says **Required by your IT team** and the PIN can
 be changed but not removed.
 

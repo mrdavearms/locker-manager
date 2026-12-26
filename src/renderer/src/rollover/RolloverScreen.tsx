@@ -16,9 +16,12 @@ import { Banner } from '@renderer/components/Banner'
 import { Button } from '@renderer/components/Button'
 import { Select, TextInput } from '@renderer/components/Field'
 import type { Screen } from '@renderer/components/NavRail'
-import { useAction, useCanEdit, useTerms } from '@renderer/lib/appContext'
+import { Modal } from '@renderer/components/Modal'
+import { WhyNot } from '@renderer/components/WhyNot'
+import { useAction, useCanEdit, useChangesLockedReason, useTerms } from '@renderer/lib/appContext'
 import { cn } from '@renderer/lib/cn'
 import { plural } from '@renderer/lib/format'
+import { promoteCounts, promoteText } from '@renderer/lib/promote'
 import { call, useRpc } from '@renderer/lib/rpc'
 
 // SPEC.md 4.10: a guided, reversible move to next year. Progress lives in the data
@@ -69,6 +72,9 @@ function GroupReset({ g }: { g: SelfResetGroup }): React.JSX.Element {
         <Button
           size="sm"
           disabled={!canEdit || done.length === 0}
+          aria-describedby={
+            !canEdit ? 'rollover-locked' : done.length === 0 ? `unticked-${g.group}` : undefined
+          }
           data-testid={`self-reset-${g.group}`}
           onClick={() =>
             void act(() => call('rollover.recordOnZero', { lockIds: done.map((l) => l.lockId) }))
@@ -78,6 +84,11 @@ function GroupReset({ g }: { g: SelfResetGroup }): React.JSX.Element {
           0 0 0 0
         </Button>
       </div>
+      <WhyNot id={`unticked-${g.group}`} className="mt-1 text-right">
+        {canEdit &&
+          done.length === 0 &&
+          'Every lock here is unticked, so there is nothing to record.'}
+      </WhyNot>
       {open && (
         <ul className="mt-2 grid gap-1 text-sm sm:grid-cols-2">
           {g.locks.map((l) => (
@@ -109,7 +120,7 @@ function Fact({ ok, children }: { ok: boolean; children: React.ReactNode }): Rea
       <span
         className={cn(
           'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full',
-          ok ? 'bg-good text-white' : 'bg-warn-soft text-warn'
+          ok ? 'bg-good text-white dark:text-on-brand' : 'bg-warn-soft text-warn'
         )}
         aria-hidden
       >
@@ -134,6 +145,9 @@ function StepBody({
   const canEdit = useCanEdit()
   const { data: groups } = useRpc('rollover.selfResetGroups', {})
   const { data: yearGroups } = useRpc('groups.list', {})
+  const { data: students } = useRpc('students.list', { filter: 'current' })
+  const [confirming, setConfirming] = useState(false)
+  const lockedId = canEdit ? undefined : 'rollover-locked'
   const [typed, setTyped] = useState('')
   const [lastYear, setLastYear] = useState('')
   const [result, setResult] = useState<string | null>(null)
@@ -246,9 +260,18 @@ function StepBody({
               autoComplete="off"
             />
           </label>
+          <WhyNot id="archive-why-not">
+            {canEdit &&
+              typed.trim().toUpperCase() !== confirm.toUpperCase() &&
+              `Type ${confirm} in the box above first.`}
+          </WhyNot>
           <Button
             variant="danger"
             disabled={!canEdit || typed.trim().toUpperCase() !== confirm.toUpperCase()}
+            aria-describedby={
+              lockedId ??
+              (typed.trim().toUpperCase() !== confirm.toUpperCase() ? 'archive-why-not' : undefined)
+            }
             data-testid="rollover-archive"
             onClick={() =>
               void act(async () => {
@@ -269,9 +292,12 @@ function StepBody({
       )
     case 'promote':
       return s.promoted ? (
-        <Banner tone="info" title="Students moved up">
-          Every student has moved up a {terms.yearLevel.one.toLowerCase()}.
-        </Banner>
+        <div className="space-y-3">
+          <Banner tone="info" title="Students moved up">
+            Every student has moved up a {terms.yearLevel.one.toLowerCase()}.
+          </Banner>
+          {result && <p className="text-sm">{result}</p>}
+        </div>
       ) : (
         <div className="space-y-4">
           <p>
@@ -304,19 +330,52 @@ function StepBody({
             </label>
             <Button
               variant="secondary"
-              disabled={!canEdit || !s.archived || !lastYear}
-              onClick={() =>
-                void act(async () => {
-                  const r = await call('rollover.promote', { lastYearLevel: lastYear })
-                  setResult(
-                    `${plural(r.promoted, 'student')} moved up; ${plural(r.left, 'student')} marked as left.`
-                  )
-                })
-              }
+              disabled={!canEdit || !s.archived || !lastYear || !students}
+              aria-describedby={lockedId ?? (!lastYear ? 'promote-why-not' : undefined)}
+              onClick={() => setConfirming(true)}
             >
               <Users size={17} aria-hidden /> Move everyone up
             </Button>
           </div>
+          <WhyNot id="promote-why-not">
+            {canEdit && !lastYear && `Choose the last ${terms.yearLevel.one.toLowerCase()} first.`}
+          </WhyNot>
+          {confirming && students && (
+            <Modal
+              open
+              onOpenChange={(o) => !o && setConfirming(false)}
+              title="Move everyone up?"
+              description="Undo puts it back straight away."
+              testId="promote-confirm"
+            >
+              <ul className="list-disc space-y-1 pl-5">
+                {promoteText(promoteCounts(students, lastYear), terms.yearLevel.one, lastYear).map(
+                  (line) => (
+                    <li key={line}>{line}</li>
+                  )
+                )}
+              </ul>
+              <div className="mt-6 flex justify-end gap-2">
+                <Button variant="secondary" onClick={() => setConfirming(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  data-testid="promote-accept"
+                  onClick={() => {
+                    setConfirming(false)
+                    void act(async () => {
+                      const r = await call('rollover.promote', { lastYearLevel: lastYear })
+                      setResult(
+                        `${plural(r.promoted, 'student')} moved up; ${plural(r.left, 'student')} marked as left.`
+                      )
+                    })
+                  }}
+                >
+                  Move everyone up
+                </Button>
+              </div>
+            </Modal>
+          )}
           {result && <p className="text-sm">{result}</p>}
         </div>
       )
@@ -349,6 +408,7 @@ function StepBody({
           <Button
             variant={s.nextYearCodeSets > 0 ? 'secondary' : 'primary'}
             disabled={!canEdit || !s.archived}
+            aria-describedby={lockedId}
             data-testid="rollover-codes"
             onClick={() =>
               void act(() =>
@@ -404,6 +464,7 @@ function StepBody({
             </Button>
             <Button
               disabled={!canEdit}
+              aria-describedby={lockedId}
               data-testid="rollover-finish"
               onClick={() =>
                 void act(() => call('rollover.finish', {}).then(() => onNavigate('home')))
@@ -424,6 +485,7 @@ export function RolloverScreen({
 }): React.JSX.Element {
   const act = useAction()
   const canEdit = useCanEdit()
+  const locked = useChangesLockedReason()
   const { data: s } = useRpc('rollover.status', {})
   const [step, setStep] = useState<StepId | null>(null)
   if (!s) return <div className="px-6 py-8">Loading…</div>
@@ -439,6 +501,9 @@ export function RolloverScreen({
             ? `${s.currentYear} has started. Work through the rest at your own pace.`
             : `From ${s.currentYear ?? 'this year'} to ${s.nextYear}, one step at a time. Your progress is kept in the file, so anyone can carry on.`}
         </p>
+        <WhyNot id="rollover-locked" className="mt-1">
+          {!canEdit && locked}
+        </WhyNot>
       </header>
 
       {!s.started ? (
@@ -455,6 +520,7 @@ export function RolloverScreen({
           </p>
           <Button
             disabled={!canEdit}
+            aria-describedby={canEdit ? undefined : 'rollover-locked'}
             data-testid="rollover-start"
             onClick={() => void act(() => call('rollover.start', {}))}
           >
@@ -482,7 +548,7 @@ export function RolloverScreen({
                       className={cn(
                         'flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold',
                         done
-                          ? 'bg-good text-white'
+                          ? 'bg-good text-white dark:text-on-brand'
                           : x.id === current
                             ? 'bg-on-panel text-panel'
                             : 'border border-line-strong'
