@@ -85,11 +85,13 @@ Applications folder). Every version, with its release notes, is on the
   to check the tricky ones. Students can also be added by hand.
 - **Allocates lockers** by your rules (year level to area, group order, surname, groups
   placed last, accessible lockers first), with a draft you check before anything changes.
-  Each area can have its own order.
+  Each area can have its own order. Possible leavers are left out unless you choose to include
+  them.
 - **Issues lock codes** that follow the lock makers' advice. By default a lock is never
   given a code it had in the last three years, and no two locks in the school share a code;
   a school can change both rules. Codes are hidden until asked for, and the app records who
-  showed, printed or exported each code. An optional PIN guards codes.
+  showed, printed or exported each code. An optional PIN guards codes, and wrong tries are
+  remembered when the app is closed. A fixed-code padlock's code can be typed in from its tag.
 - **Prints labels** at exact millimetre positions on Avery sheets, with your own
   measurements, a calibration page and printer nudges. Your logo gets a one-colour version
   for black-and-white printers, and words that do not fit are listed before you print.
@@ -101,7 +103,11 @@ Applications folder). Every version, with its release notes, is on the
 - **Through the year**: new students, leavers, moves and swaps (Move or swap on Home), a
   year level or group change with an offer to move the student, new codes, locks to reset
   with tick boxes and Mark as reset, and a full history of who changed what. A message
-  confirms each change for 8 seconds with Undo.
+  confirms each change for 8 seconds with Undo. A lost, broken or swapped lock is replaced on
+  one locker, keeping the old one in the history, and possible leavers can all be marked as
+  left at once.
+- **Easier to see and use**: every locker says its state in words as well as colour, and the
+  main screens can be worked from the keyboard.
 - **Start next year**: a guided rollover, with students resetting their own locks on their
   last day.
 - **Small schools**: a school that only records who has which locker can do just that. Quick
@@ -146,8 +152,8 @@ as a shared drive, OneDrive or SharePoint. It holds:
   (who, which computer, which students); every code shown, printed or exported (who, which
   computer, which student and locker, and where it was shown).
 - **History**: every change, with the staff member's name, the computer's name, the time,
-  and the values before and after. The history cannot be edited or deleted, so earlier
-  names and details stay in it.
+  and the values before and after. The history cannot be edited or deleted within the app,
+  so earlier names and details stay in it.
 
 ### Beside the data file
 
@@ -186,7 +192,8 @@ In the app's folder (Windows `%AppData%\Locker Manager\`, Mac
   has every code removed. It is replaced the next time practice starts.
 - `Demo`: the demo school (made-up students only).
 - `preferences.json`: the person's name, recently opened files and their school names,
-  appearance and update choices, whether the tour has been seen, and a copy of the
+  appearance and update choices, whether the tour has been seen, a count of wrong PIN tries
+  (never the PIN), and a copy of the
   registration key (see The data file). Every computer that opens the school's file keeps
   this copy.
 
@@ -239,7 +246,7 @@ the computer with no internet.
 ### Removing data
 
 The app does not delete students. A student who leaves is marked as left and kept, with their
-history, so the record stays complete; the history itself cannot be deleted. To remove
+history, so the record stays complete; the history itself cannot be deleted within the app. To remove
 students' data, follow your school's records policy: for example, keep the old file and its
 backups for the required time, then delete the data file, the `Locker Manager backups`
 folder, and the app folder on each computer that used it.

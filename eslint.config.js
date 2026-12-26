@@ -61,6 +61,18 @@ export default tseslint.config(
     }
   },
   {
+    // A forgotten await in the main process can lose a save without a word. These two
+    // rules need type information, so this block is slower than the rest of the lint.
+    files: ['src/main/**/*.ts'],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname }
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error'
+    }
+  },
+  {
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }]

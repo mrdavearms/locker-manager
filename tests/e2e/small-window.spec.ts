@@ -98,3 +98,35 @@ test('the allocation draft is readable in dark mode', async () => {
   expect(light.slice(0, 5)).toEqual([])
   await l.close()
 })
+
+test('an open dialog covers the bottom bar', async () => {
+  const l = await open()
+  const p = l.page
+  await p.getByTestId('operator-chip').click()
+  await expect(p.getByRole('dialog')).toBeVisible()
+  // Clicks are switched off behind a dialog, which would hide the bar from the check.
+  const onTop = await p.evaluate<boolean>(`(() => {
+    const bar = document.querySelector('[data-testid="status-bar"]')
+    bar.style.pointerEvents = 'auto'
+    const r = bar.getBoundingClientRect()
+    return !bar.contains(document.elementFromPoint(r.left + 40, r.top + r.height / 2))
+  })()`)
+  expect(onTop).toBe(true)
+  await l.close()
+})
+
+test('the Locker column stays in view beside an open student', async () => {
+  const l = await open(1024, 768)
+  const p = l.page
+  await p.getByTestId('nav-students').click()
+  await p.locator('[data-student-id]').first().click()
+  await expect(p.locator('[data-detail-panel]')).toBeVisible()
+  const table = p.getByRole('table', { name: 'Students' })
+  const past: number = await table.evaluate(`(t) => {
+    const heads = [...t.querySelectorAll('th')].filter((h) => h.offsetWidth > 0)
+    const box = t.parentElement.getBoundingClientRect()
+    return heads.at(-1).getBoundingClientRect().right - box.right
+  }`)
+  expect(past).toBeLessThanOrEqual(1)
+  await l.close()
+})

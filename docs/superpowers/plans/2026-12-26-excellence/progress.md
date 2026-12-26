@@ -83,3 +83,12 @@ after this point is proven by unit tests only; the final report must say so.
   half behind the bottom bar in a small window (a false alarm; the size check now measures again in
   the middle of the window, and a new test proves it still finds small buttons). One test on the Mac
   failed once: the tour dialog was measured in the first frame of its opening animation (fixed).
+- First look at GitHub's pictures (e0feea1, 33 pictures). Good in light and dark. Faults found and
+  fixed: the bottom bar sat on top of open dialogs (already in 0.13.4); the Students table lost its
+  Locker column beside an open student (the Student ID column now steps aside); a long computer name
+  squeezed the app's name; Labels had smaller round buttons than Letters. The allocation draft was
+  missed by its picture, so it is still UNSEEN until the next run.
+- Task 32 (documents) merged after review. README and website sentences that are true only once
+  this work is released are listed in the final report.
+- Task 31 merged: no forgotten awaits in all 118 files of `src/main`; no app code changed. The rule
+  does not catch a call marked `void`, or one that ends in `.catch(...)` with no `await`.

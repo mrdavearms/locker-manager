@@ -31,14 +31,15 @@ export function Modal({
   return (
     <Dialog.Root open={open} onOpenChange={(o) => (dismissable || o ? onOpenChange(o) : undefined)}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 bg-[rgb(10_20_24/0.45)] backdrop-blur-[3px] animate-veil" />
+        {/* Above the bottom bar and the menu, below the message strip. */}
+        <Dialog.Overlay className="fixed inset-0 z-30 bg-[rgb(10_20_24/0.45)] backdrop-blur-[3px] animate-veil" />
         <Dialog.Content
           data-testid={testId}
           onEscapeKeyDown={block}
           onPointerDownOutside={block}
           onInteractOutside={block}
           className={cn(
-            'card fixed left-1/2 top-1/2 max-h-[88vh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto p-7 focus:outline-none animate-pop',
+            'card fixed z-30 left-1/2 top-1/2 max-h-[88vh] -translate-x-1/2 -translate-y-1/2 overflow-y-auto p-7 focus:outline-none animate-pop',
             width === 'md' && 'w-[min(540px,92vw)]',
             width === 'lg' && 'w-[min(760px,94vw)]',
             width === 'xl' && 'w-[min(980px,95vw)]'

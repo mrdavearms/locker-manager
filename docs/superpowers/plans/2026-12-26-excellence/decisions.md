@@ -20,3 +20,10 @@ plan, with the public draft pull request for Windows and Mac testing?".
 | 26 Dec | The public branch is `excellence/review`, a combined commit without `waiting-on-dave.md`. | That file lists settings only Dave can change, and Dave was told no unfixed weakness would be published. |
 | 26 Dec | "Mark all as left" sends each student with the locker shown for them. Anyone no longer a possible leaver, or now holding a different locker, is skipped; if nobody qualifies it refuses. | It never frees a locker the person was not shown, including when a conflict merge repeats it. |
 | 26 Dec | Pull requests also run a "Screenshots to look at" job on GitHub (SYNTHETIC demo data, pictures kept 7 days). | Screens can be checked without opening a window on Dave's Mac. Easy to remove: one job in `ci.yml`. |
+- 26 Dec 2026: the forgotten-await lint rules cover all of `src/main`, including the updater and
+  registration folders. The plan left those two out in case they had hits needing edits. They had
+  none, so covering them edits no file there. To undo: switch the two rules off for those folders
+  in `eslint.config.js`.
+- 26 Dec 2026: the accessibility test measures a "too small" control again after scrolling it to the
+  middle of the window, because a control half behind the bottom bar was reported by mistake. A new
+  test proves that buttons which really are too small are still found.

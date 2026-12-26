@@ -272,7 +272,7 @@ export function App(): React.JSX.Element {
           <div className="mx-auto flex max-w-6xl items-center gap-3 px-6 py-3">
             <LockerMark className="size-9" animate />
             <div className="flex-1">
-              <p className="font-display text-lg font-semibold leading-tight">
+              <p className="font-display text-lg leading-tight font-semibold whitespace-nowrap">
                 {info?.name ?? 'Locker Manager'}
               </p>
               {open && <p className="text-xs text-ink-muted">{open.summary.schoolName}</p>}
@@ -296,11 +296,15 @@ export function App(): React.JSX.Element {
                 data-testid="operator-chip"
                 onClick={() => setOperatorOpen(true)}
                 className="inline-flex items-center gap-2 rounded-full border border-line px-3 py-1.5 text-sm hover:bg-surface-muted"
-                title="Change your name"
+                title={`Change your name (this computer is ${operator.machine})`}
               >
                 <UserRound size={16} className="text-brand" aria-hidden />
-                <span className="font-semibold">{operator.name ?? operator.suggested}</span>
-                <span className="hidden text-ink-muted lg:inline">on {operator.machine}</span>
+                <span className="max-w-48 truncate font-semibold">
+                  {operator.name ?? operator.suggested}
+                </span>
+                <span className="hidden max-w-40 truncate text-ink-muted lg:inline">
+                  on {operator.machine}
+                </span>
               </button>
             )}
             <Button

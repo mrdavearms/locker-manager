@@ -9,7 +9,12 @@ export interface Column<Row> {
   beside?: (row: Row) => ReactNode
   /** Extra classes for this column's cells, such as tabular-nums. */
   className?: string
+  /** Left out while the table is narrow, such as beside an open panel. */
+  wideOnly?: boolean
 }
+
+const padding = 'px-4 @max-md:px-3'
+const wide = '@max-md:hidden'
 
 interface RowProps<Row> {
   row: Row
@@ -38,7 +43,7 @@ function RowInner<Row>({
       )}
     >
       {columns.map((c, i) => (
-        <td key={c.key} className={cn('px-4 py-1', c.className)}>
+        <td key={c.key} className={cn(padding, 'py-1', c.wideOnly && wide, c.className)}>
           {i === 0 && onSelect ? (
             // The keyboard's way in: its click reaches the row's handler. The margin keeps
             // it clear of the header when it scrolls into view.
@@ -66,6 +71,7 @@ const TableRow = memo(RowInner) as typeof RowInner
 /**
  * A compact table with a header that stays put. With onSelect, the first column
  * becomes the button that chooses the row, so its cell must hold no controls.
+ * Put it inside an @container box, which is what "narrow" is measured against.
  */
 export function DataTable<Row>({
   label,
@@ -97,7 +103,14 @@ export function DataTable<Row>({
       <thead className="text-left text-ink-muted">
         <tr>
           {columns.map((c) => (
-            <th key={c.key} className="sticky top-0 bg-surface-muted px-4 py-2 font-semibold">
+            <th
+              key={c.key}
+              className={cn(
+                'sticky top-0 bg-surface-muted py-2 font-semibold',
+                padding,
+                c.wideOnly && wide
+              )}
+            >
               {c.header}
             </th>
           ))}

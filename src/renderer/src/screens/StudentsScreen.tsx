@@ -743,6 +743,7 @@ function studentColumns(terms: Terminology): Column<StudentView>[] {
     {
       key: 'id',
       header: terms.studentId.one,
+      wideOnly: true,
       className: 'font-mono text-xs text-ink-muted',
       cell: (s) => s.externalId
     }
@@ -916,7 +917,7 @@ export function StudentsScreen({
 
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         {/* Clip, not hidden: hidden would stop the table's header staying put. */}
-        <div className="card min-w-0 flex-1 overflow-clip">
+        <div className="card @container min-w-0 flex-1 overflow-clip">
           {filter === 'possible_leavers' && (
             <MarkAllLeft listed={possibleLeavers(students ?? [])} searching={query.trim() !== ''} />
           )}

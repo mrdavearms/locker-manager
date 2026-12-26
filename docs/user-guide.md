@@ -3,7 +3,7 @@
 This guide is for school office staff and year level leaders. Each section is one task.
 The same guide is inside the app: click **Guide** at the top.
 
-_Last updated: 25 October 2026 (after version 0.12.1; registration is new in 0.13.0)._
+_Last updated: 26 December 2026._
 
 ## Getting started
 
@@ -30,6 +30,8 @@ A school that does not print labels or letters can click **We don't use this** o
 
 The **Guide** button opens this guide at the help for the screen you are on. Search it for
 any task, and click **Show me** to go to the right screen.
+
+If a button is grey, look nearby for a line of text that says why.
 
 ## Install Locker Manager on Windows
 
@@ -71,7 +73,13 @@ settings and data are kept. The most common fix is to drag Locker Manager into
 Applications once and open it from there.
 
 To check by hand, open the **Help** menu (on a Mac, the **Locker Manager** menu) and choose
-**Check for updates**.
+**Check for updates…**. To go straight to the page where every version can be downloaded,
+open the **Help** menu and choose **Open the download page**.
+
+If you would rather install updates yourself, go to **Settings**, **This computer**, and set
+**Install updates by themselves** to **No, tell me and I will download it**. The app still
+checks. When a new version is out, a bar at the top says so and offers **Open the download
+page**. If this setting shows **Set by your IT team**, it cannot be changed here.
 
 Updates come from GitHub. If Locker Manager's update checks have failed for 30 days in
 a row, a yellow bar at the top says so, because your copy may be out of date. The usual cause is a
@@ -167,6 +175,10 @@ folder such as OneDrive or SharePoint.
 
 Next time, it is in the list **Opened recently on this computer**. Click **Open** beside it.
 
+Your IT team can set the school's file for every computer. The Welcome screen then shows
+**Your school's file, set by your IT team**: click **Open it**. IT can also hide **Try the
+demo school**.
+
 If a yellow box says **This might not be the shared file**, you may have opened a copy from
 Downloads or an email. Close it and open the one in the shared folder instead.
 
@@ -220,7 +232,8 @@ You never need to save. Every change is saved a couple of seconds after you make
 again when you close the file. The bottom bar shows **Saved** and the time.
 
 If a red box says **Your latest changes are not saved yet**, your changes are safe in the
-app. The app keeps trying. Check your internet connection and that OneDrive is running.
+app. The app keeps trying. Check your internet connection and that OneDrive is running. If
+you close while it still cannot save, see **Close the file**.
 
 ## If two versions of the file exist
 
@@ -240,6 +253,10 @@ that locker away, is skipped, and a message names it.
 Nothing is lost either way. The version you do not keep is saved in the **Locker Manager
 backups** folder beside the file.
 
+If the other version was saved by a newer version of Locker Manager, your computer cannot
+replace it with yours. Choose **Keep the other version** (your version is kept as a backup
+first), then update Locker Manager.
+
 If a file is listed as a copy but really is a different file, click **This is not a copy**.
 
 ## Go back to an earlier version (restore a backup)
@@ -252,6 +269,10 @@ Every save keeps the version it replaced.
 
 The version you had before restoring is kept as a backup too, so you can change your mind.
 Only the person editing the file can restore.
+
+If a restore cannot finish, nothing in your file is changed, and a message says why. For
+example, it may tell you to try another backup, or that the file changed while you were
+restoring.
 
 A restore keeps two things from today's version: the PIN for codes (so going back to a
 backup from before the PIN was set does not remove it), and the History, including every
@@ -295,10 +316,19 @@ Manager backups folder) to a folder with more space.
 Click **Close file** at the bottom right, or just close the window. Your changes are saved
 and other staff can then edit.
 
-If your last changes cannot be saved as the file closes (for example the shared folder is
-not reachable, or two versions of the file are waiting to be sorted out), they are kept as a
-backup named "unsaved changes at close" and a message tells you. Open that backup under
-**Backups** to get them back.
+Sometimes your last changes cannot be saved as you close, for example because the shared
+folder cannot be reached, or two versions of the file are waiting to be sorted out. Locker
+Manager keeps them as a backup on this computer, named "unsaved changes at close", and then
+asks what to do. The box says **Your last changes have not been saved to the school's file
+yet**.
+
+- **Try again** tries to save once more.
+- **Cancel** leaves the file open, with your changes still there.
+- **Close anyway** closes the file. To get your changes back later, open the file and find
+  that backup under **Backups**.
+
+If the box says a backup could not be written on this computer either, do not choose
+**Close anyway**. Free up some space on the computer, then choose **Try again**.
 
 ## Find a setting
 
@@ -344,6 +374,9 @@ number** and the **Kind of lock**, then click **Add lockers**. The app puts them
 called "All lockers" with one bank called "Bank 1"; click **Rename** to change either name.
 Lockers you add later start with the same kind of lock.
 
+**Add all your lockers at once** shows only while the file has no areas, and takes 1 to 2000
+lockers. Once the file has an area, add more lockers as below.
+
 Lockers belong to a **bank** (a row or wall), and banks belong to an **area** (a group with
 a purpose, such as "Year 7 side").
 
@@ -359,9 +392,16 @@ a purpose, such as "Year 7 side").
 
 ## See your lockers
 
-Click **Lockers** on the left. Each bank appears as it stands in the corridor. Colours show
-which lockers are in use, spare, reserved or out of service. Click a locker to see who holds
-it and its lock.
+Click **Lockers** on the left. Each bank appears as it stands in the corridor. Every locker
+says its state in words as well as colour: **In use**, **Spare**, **Reserved** or **Out**
+(out of service). The key above the banks shows the colours. A locker that is reserved or out
+of service says so even when a student still holds it, and shows their first name. A small
+symbol marks an accessible locker, and another marks one that is out of service.
+
+If a bank is wider than the window, a line above it says, for example, **More lockers to the
+right**. Scroll sideways to see them.
+
+Click a locker to see who holds it and its lock.
 
 ## Mark a locker out of service, reserve it, or change it
 
@@ -369,9 +409,11 @@ it and its lock.
 2. Choose what to do:
    - **Out of service…**: type why (for example "door hinge broken"). It will not be given
      to anyone until you click **Back in service**.
-   - **Reserve**: keeps it out of allocation, for example for staff or sports gear.
+   - **Reserve**: keeps it out of allocation, for example for staff or sports gear, until you
+     click **Back in service**.
    - **Accessible**: tick it for a low, wide, or easy-to-reach locker. Students who need one
-     get these first.
+     get these first. To mark a student who needs one, find the student and tick **Needs an
+     accessible locker** in their panel.
    - **Students who share it**: 2 for a shared locker.
 
 ## Renumber a locker
@@ -382,6 +424,17 @@ To give a student a different locker, use **Move** instead.
 
 1. Click **Lockers** on the left, then click the locker.
 2. Click **Renumber…**, type the new number and why, and click **Renumber**.
+
+## Remove a locker
+
+Use this only for a locker that no longer exists, for example when a bank is taken out. A
+broken locker that will be fixed should be marked **Out of service…** instead.
+
+1. Click **Lockers** on the left, then click the locker.
+2. Click **Remove…**, type why, and click **Remove**.
+
+**Remove…** works only on an empty locker. If a student holds it, move them first. The
+locker stays in the history, and its lock becomes a spare.
 
 ## Change the kind of lock
 
@@ -406,18 +459,20 @@ with a student ID, first name and last name.
 1. Click **Students** on the left, then **Import students**.
 2. Click **Choose files…** and pick your export files (you can pick several), or drag them in.
    You can also copy rows from Excel and paste them into the box on the right.
-   Up to 20,000 rows are read from each file. If a file has more, a yellow bar says so and
-   possible leavers are not listed for that import: split the list into smaller files. If the
-   list is not that long, save it as CSV in Excel and import the CSV file.
+   Up to 20,000 rows are read from each file. If a file has more, or the rest of it cannot be
+   checked, a yellow bar says **Some students may be missing from this import**. Possible
+   leavers are then not listed for that import. If the list really is that long, split it into
+   smaller files, for example one for each year level, and import them together. If it is not,
+   open the file in Excel, save it as CSV and import the CSV file.
 3. Click **Read the files**.
 4. **Columns**: the app recognises Compass and most other systems and matches the columns.
    Check the highlighted row is the heading row; if not, click the right row. If a file holds
    one year level only (for example "Year 7 Export"), check the year in **Everyone in this
    file is year**.
 5. **Check**: read the problems.
-   - Red: the row is skipped (for example no student ID).
-   - Yellow: check it (for example a Year 8 student in the Year 7 file).
-   - Grey: for your information (for example names to check).
+   - **Error**: the row is skipped (for example no student ID).
+   - **Warning**: check it (for example a Year 8 student in the Year 7 file).
+   - **Note**: for your information (for example names to check).
    Change how each Homeroom code shows (07A becomes 7A by itself).
    Tick **These files list every student in the school** only if they do.
 6. **Compare and import**: three lists, and a line saying how many students are unchanged.
@@ -454,7 +509,8 @@ two-word surnames.
 anyone who is staying, then click **Mark all as left…** above the list. The app says how many
 students and lockers that covers, and asks before it does anything. Their lockers are freed, and
 the locks go on **Locks to reset**. If you have searched, only the students your search found are
-marked. **Undo** puts everyone back straight away.
+marked. Anyone whose record has changed since the list was shown is left as they are, and
+the message says how many. **Undo** puts everyone back straight away.
 
 Possible leavers are left out when you allocate lockers, unless you choose to include them.
 
@@ -490,12 +546,26 @@ Do this after importing students.
    side). Change or add lines if you need to.
 3. **Usual order**: the usual choice is **Homeroom, then surname**, with **HUB** placed last.
    Every line uses it unless you give that line its own order (see below).
+   In the year level, homeroom and **placed last** boxes, put a comma between entries, for
+   example `7, 8`.
 4. Click **Make a draft**. Check the summary: if any students did not fit, they are listed.
    Possible leavers are left out, and the screen says how many. Tick **Include possible
    leavers** if you want them to have lockers too, then make the draft again.
 5. Look at the draft. To change two students' places, click one locker, then the other.
+   A locker the draft cannot use says **In use**, **Reserved** or **Out**.
+   **Back to the draft as made** undoes these changes and puts the draft back as the app
+   made it.
 6. If any locker in the draft takes a code, leave **Issue a code to each locker now** ticked.
    (Locks with no code, such as keyed locks, never show this.) Click **Give out … lockers**.
+
+**If students did not fit**, a red box names them (the first 12). There are not enough lockers for them in
+the areas their lines send them to. You can:
+
+- add lockers (Settings, **Areas and lockers**),
+- let two students share a locker (**Students who share it** on the Lockers screen),
+- shorten the list, for example by changing a line so fewer students go to that area, or
+- give out the lockers for everyone who fitted, then give the others a locker by hand (see
+  **A new student arrives**).
 
 Students on the **Who never gets a locker** list are skipped. If you change your mind straight
 away, **Undo** (Ctrl+Z, or the History screen) puts everything back.
@@ -653,6 +723,9 @@ The History screen also has **Undo** and **Redo** buttons, and lists every chang
 it, on which computer, and when. Up to 50 changes can be undone while the file is open (fewer
 in a very large file). Setting or changing the PIN clears the list of changes to undo.
 
+To find a change, type in the search box at the top of History: part of a student's name,
+the name of the person who made it, a word from the reason, or a whole locker number.
+
 **Put one student or locker back**: on the History screen, find the change and click **Put
 back to before this…** under the student's or locker's name. The app finds that record in the
 backup from just before the change and shows what would change. Click **Put it back**. Only
@@ -786,6 +859,12 @@ run onto a second page, the app names it and prints nothing until you shorten it
 4. Use the arrows to move a section up or down. **Add a section…** adds one.
 5. Click **Check every letter fits**, then **Save the letter**.
 
+At the top of the letter settings:
+
+- **Paper**: **A4**, or **US Letter** if your school buys that paper.
+- **Colour**: choose **Black and white** if your printer has no colour. Colour headings and
+  the coloured band print faint grey on a black-and-white printer.
+
 **Start again from the standard letter** undoes all your changes. The standard letter has
 no footer or credit line: your school's name is the only sign-off.
 
@@ -835,7 +914,8 @@ workbook: a summary of lockers, then a sheet for each part of the file. Keep it 
 archive, or use it to move to another system.
 
 Lock codes are left out unless you tick **Include lock codes**. With codes, the workbook is
-CONFIDENTIAL and every code is recorded.
+CONFIDENTIAL and every code is recorded. Without codes, the workbook also leaves out the PIN
+and the other privacy settings, and the numbers the code sets were made from.
 
 **To make a new data file from an export**: close the open file, then on the Welcome screen
 click **Make a new file from it…**. Choose the workbook, then where to save the new file.
@@ -865,6 +945,7 @@ between steps.
    on a student's code go on **Locks to reset**.
 5. **Move students up (optional)**: most schools skip this and import instead. If your
    school keeps the same students, choose the last year level and click **Move everyone up**.
+   The app says what will happen and asks before it does anything.
 6. **Import next year's students**: the usual import. Then go to **Students**, **Possible
    leavers**, and use **Mark all as left…** for those who have gone.
 7. **Codes for next year**: click **Make the code set** if there is not one already.
@@ -904,7 +985,7 @@ From then on, anyone who shows, prints or exports a code is asked for the PIN fi
 every computer. After the PIN, codes can be shown for 10 minutes on that computer.
 
 After five wrong PINs in a row, the app waits 30 seconds before you can try again. Closing the
-file or the app does not skip the wait or start the count again. If your
+file or the app, or using a practice copy, does not skip the wait or start the count again. If your
 IT team requires a PIN, Settings, Privacy says **Required by your IT team** and the PIN can
 be changed but not removed.
 
@@ -927,6 +1008,23 @@ Go to **Settings**, then **This computer**. These choices are for this computer 
 
 **Updates** are on the same tab: whether updates install by themselves, and whether to get
 test versions. Settings marked **Set by your IT team** cannot be changed here.
+
+## Use the keyboard
+
+You can do your work without a mouse.
+
+- **Tab** moves to the next button or box, and **Shift+Tab** goes back. **Enter** presses it.
+- Press **Tab** when the window has just opened to reach **Skip to main content**, which
+  jumps past the top bar and the menu.
+- On the **Lockers** screen, **Tab** goes to each bank once. Use the arrow keys to move from
+  locker to locker, and **Enter** to open one.
+- In a row of tabs, such as **Enrolled** and **Possible leavers** on the Students screen, or
+  the list on the Settings screen, use the arrow keys.
+- When a locker's or student's details are open, **Esc** closes them and takes you back to
+  where you were.
+- In an import, **Tab** to the row numbers, move with the arrow keys and press **Enter** to
+  choose the heading row.
+- **Ctrl+K** (Cmd+K on a Mac) finds a student or locker. **Ctrl+Z** undoes.
 
 ## Practise on a copy
 

@@ -1,6 +1,6 @@
 # Locker Manager: guide for school IT
 
-_Last updated: 18 October 2026 (version 0.11.3)._
+_Last updated: 26 December 2026._
 
 ## What it is
 
@@ -124,6 +124,11 @@ copied anywhere: their rows go into the data file only when the operator applies
 Nothing is sent over the network. Column choices are remembered in the data file, keyed by
 the export's heading row.
 
+The import reads up to 20,000 rows from each file, sheet or pasted table. If there are more,
+or the rest cannot be checked, the app warns that students may be missing and lists no
+possible leavers for that import. Staff can split the list into smaller files, or save a
+short list that only looks long as CSV and import that.
+
 ## The data file
 
 Each school has one data file ending in `.lockers`: a SQLite database (journal mode
@@ -146,6 +151,21 @@ than a day are removed the next time the file is opened.
 | `Locker Manager backups/Locker data/` | The version replaced by each save, with dated names. |
 | `Locker data-COMPUTER.lockers`, `Locker data (1).lockers` | Copies made by a sync service. The app finds these and asks the operator to compare. |
 
+### Shared folder permissions
+
+Give access only to staff who should see lock codes: anyone who can read the folder can copy
+the data file and its backups.
+
+| Who | Needs, on the folder holding the data file and everything inside it |
+|---|---|
+| Staff who make changes | Read, create, change, rename and delete (on a Windows share, **Modify**) |
+| Staff who only look things up | Read |
+
+Editors need delete as well as write: each save replaces the data file with a new copy, the
+`.lock` file is removed when the file is closed, and old backups are removed. They also need
+to create folders, for `Locker Manager backups`. A person with read access only cannot write
+the edit lock, so the app warns them and opens the file read-only.
+
 ### One editor at a time
 
 The first person to open the file edits; everyone else is read-only and sees who is
@@ -161,6 +181,11 @@ first and shows that person a comparison; nothing is lost.
 
 ### OneDrive and other sync services
 
+- A computer that is offline, or slow to sync, does not see other people's edit lock. Two
+  people can then change the file, and the sync service may keep both as separate copies.
+  Changes are then split between files until someone compares them. The app looks for copies
+  with the usual names (see the table above), so tell staff not to rename or make copies of
+  the data file in that folder.
 - Keep the file in a folder that is set to **Always keep on this device** on computers
   where it is used often. The app detects a placeholder that has not downloaded (zero bytes
   or a partial file) and asks the operator to wait, rather than opening it.
@@ -254,6 +279,13 @@ ordinary users cannot change:
 |---|---|
 | Windows | `C:\ProgramData\Locker Manager\managed.json` |
 | macOS | `/Library/Application Support/Locker Manager/managed.json` |
+
+**On Windows, create and lock this folder.** With an administrator account, create
+`C:\ProgramData\Locker Manager\`, even if you have no settings to fix yet. In its security
+settings, turn off inherited permissions, give Administrators and SYSTEM full control, and
+give Users **Read & execute** only. Then ordinary users can read the folder but cannot put a
+settings file or a registration key there. If the folder already exists, check who owns it
+and what is in it.
 
 The app always reads this exact path. It does not follow a changed `%ProgramData%`
 variable, and an installed copy ignores any other way of pointing it elsewhere, so users

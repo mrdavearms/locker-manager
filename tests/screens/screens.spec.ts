@@ -115,8 +115,10 @@ test('screenshots of a school with lockers given out', async () => {
     await p.getByTestId('make-draft').click()
     const draft = p.getByRole('heading', { name: 'The draft' })
     await expect(draft).toBeVisible()
+    // The plan above the draft changes height while it saves, so scroll once it has settled.
+    await p.waitForTimeout(1000)
     await draft.evaluate('(h) => h.scrollIntoView()')
-    await shoot(p, 'allocate-draft')
+    await capture(p, 'allocate-draft')
     await p.getByTestId('commit-allocation').click()
     await expect(p.getByTestId('allocation-done')).toBeVisible()
 
