@@ -27,3 +27,8 @@ plan, with the public draft pull request for Windows and Mac testing?".
 - 26 Dec 2026: the accessibility test measures a "too small" control again after scrolling it to the
   middle of the window, because a control half behind the bottom bar was reported by mistake. A new
   test proves that buttons which really are too small are still found.
+- 26 Dec 2026: the stretch items S1 to S6 are not built. They would change screens and High-risk
+  files that have already had their final reviews. They go in the final report as next steps.
+- 26 Dec 2026: the older gap found by the security review (codes of locks on no locker) was fixed
+  here, not left, because it makes code privacy stricter and the change is small. To undo: revert
+  0705b91.

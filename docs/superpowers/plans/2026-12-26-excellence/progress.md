@@ -109,3 +109,10 @@ after this point is proven by unit tests only; the final report must say so.
 - Speed after the work (2,000 students): open 32 ms, save 31, students list 24, lockers list 23,
   allocation 1,174, export 594. The same as before within normal variation.
 - No Electron self-test has run on Dave's Mac since the file-safety merge.
+- Fourth GitHub run: 51924060364 for 72f95ee on `excellence/review`, started 5.49 pm. Result not yet
+  read. Still to do: read it, look at its 33 pictures (allocation draft above all), copy them to
+  `screens-out/after/`, then write the final report.
+- Fourth GitHub run (72f95ee) failed before any end-to-end test ran. Cause 1: a real timing fault in
+  `parseInWorker.ts`: a worker's failure can overtake the rows it sent first (52 of 1,600 tries on
+  Node 22). Fixed by deciding at the worker's `exit`. Cause 2: the picture script wanted the whole
+  draft heading in view and got 99.1% (pixel rounding); it now asks for 90%.

@@ -170,6 +170,18 @@ describe('when the rest of the file cannot be looked at', () => {
     expect(got.sheets[0]).toMatchObject({ rows: [['a'], ['b']], truncated: true })
   })
 
+  it('what was read is kept even when the failure arrives first', async () => {
+    // Node sends the two separately: about 3 in 100 failures overtake the rows.
+    const path = worker('overtake.cjs', 'throw new Error("no")')
+    const limits = { memoryMb: 32, timeMs: 30_000 }
+    for (let round = 0; round < 25; round++) {
+      const all = await Promise.all(
+        Array.from({ length: 16 }, () => parseInWorker(path, 'SYNTHETIC.xls', enc('x'), limits))
+      )
+      for (const got of all) expect(got.sheets[0]!.rows).toEqual([['a'], ['b']])
+    }
+  }, 60_000)
+
   it('the finished answer replaces the first one', async () => {
     const path = worker('done.cjs', `parentPort.postMessage({ ok: true, file: ${file(false)} })`)
     const got = await parseInWorker(path, 'SYNTHETIC.xls', enc('x'), { memoryMb: 32, timeMs: 3000 })

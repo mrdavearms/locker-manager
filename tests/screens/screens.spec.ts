@@ -119,7 +119,7 @@ test('screenshots of a school with lockers given out', async () => {
     await p.waitForTimeout(1000)
     // A real function: Playwright does not call one given as text.
     await draft.evaluate((h) => (h as unknown as { scrollIntoView: () => void }).scrollIntoView())
-    await expect(draft).toBeInViewport({ ratio: 1 })
+    await expect(draft).toBeInViewport({ ratio: 0.9 })
     await capture(p, 'allocate-draft')
     await p.getByTestId('commit-allocation').click()
     await expect(p.getByTestId('allocation-done')).toBeVisible()

@@ -47,13 +47,13 @@ export function parseInWorker(
       if (m.ok && m.soFar) soFar = m.file
       else finish(() => (m.ok ? resolve(m.file) : reject(new Error(m.message))))
     })
-    worker.once('error', (error: Error & { code?: string }) =>
-      stopped(
-        error.code === 'ERR_WORKER_OUT_OF_MEMORY'
-          ? tooBig(name)
-          : `"${name}" could not be read (${error.message}).`
-      )
-    )
-    worker.once('exit', () => stopped(tooBig(name)))
+    // A failure can arrive before rows sent earlier, so it is only noted here. Node
+    // delivers everything the worker sent before 'exit', which always follows.
+    let why = tooBig(name)
+    worker.once('error', (error: Error & { code?: string }) => {
+      if (error.code !== 'ERR_WORKER_OUT_OF_MEMORY')
+        why = `"${name}" could not be read (${error.message}).`
+    })
+    worker.once('exit', () => stopped(why))
   })
 }
