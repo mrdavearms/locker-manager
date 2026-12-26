@@ -28,7 +28,7 @@ import {
   swapStudents
 } from '../repos/assignments'
 import { replaceLock } from '../repos/locks'
-import { listHistory, quickSearch } from '../repos/history'
+import { listHistory, MARKED_LEFT, quickSearch } from '../repos/history'
 import { LOCK_TYPE_INFO } from '@shared/locks'
 import type { LockerDb } from '../db/db'
 import type { Handlers } from './registry'
@@ -254,8 +254,17 @@ export const lockerHandlers: Pick<Handlers, Keys> = {
   },
   'students.markLeft': {
     kind: 'write',
-    audit: (_p, r) => ({ action: 'students.marked_left', entity: 'student', after: r }),
-    run: (db, ctx, p) => markStudentsLeft(db, ctx, p.students)
+    // One entry for all of them, so "before" says who they were (repos/history.ts reads it).
+    audit: (_p, { students, ...counts }) => ({
+      action: MARKED_LEFT,
+      entity: 'student',
+      before: { students: students ?? [] },
+      after: counts
+    }),
+    run: (db, ctx, p) => {
+      const students: string[] = []
+      return { ...markStudentsLeft(db, ctx, p.students, (id) => students.push(id)), students }
+    }
   },
   'student.move': {
     kind: 'write',

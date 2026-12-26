@@ -68,3 +68,22 @@ for (const size of [
     await l.close()
   })
 }
+
+test('Escape while typing keeps the student panel open, with what was typed', async () => {
+  const l = await launchApp()
+  const p = l.page
+  await answerNextDialog(l.app, 'open', placeFixture(sharedFolder()))
+  await p.getByTestId('open-file').click()
+  await p.getByTestId('nav-students').click()
+  await p.locator('[data-student-id]').first().click()
+  const panel = p.locator('[data-detail-panel]')
+  const surname = panel.getByLabel('Last name')
+  await surname.fill('SYNTHETIC-Corrected')
+  await p.keyboard.press('Escape')
+  await expect(surname).toHaveValue('SYNTHETIC-Corrected')
+
+  await panel.getByRole('heading', { level: 2 }).focus()
+  await p.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await l.close()
+})

@@ -78,3 +78,26 @@ test('recording a new padlock shows the serial on record and says blank removes 
   )
   await l.close()
 })
+
+test('replacing a lock starts with the dials of the lock there now', async () => {
+  const l = await launchApp()
+  const p = l.page
+  await answerNextDialog(l.app, 'open', placeFixture(sharedFolder()))
+  await p.getByTestId('open-file').click()
+  await p.getByTestId('nav-lockers').click()
+  await p.locator('button[data-locker-id]').first().click()
+  const dialog = p.getByTestId('replace-lock')
+  const dials = dialog.getByLabel('Numbers in the code')
+
+  // The school's usual lock has 4 dials; this locker gets one with 3.
+  await p.getByTestId('replace-lock-open').click()
+  await expect(dials).toHaveValue('4')
+  await dialog.getByLabel('What happened to the old lock?').selectOption('lost')
+  await dials.selectOption('3')
+  await p.getByTestId('confirm-replace-lock').click()
+  await expect(dialog).toHaveCount(0)
+
+  await p.getByTestId('replace-lock-open').click()
+  await expect(dials).toHaveValue('3')
+  await l.close()
+})

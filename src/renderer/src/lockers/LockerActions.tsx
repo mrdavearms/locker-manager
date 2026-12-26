@@ -19,7 +19,6 @@ import {
 } from '@renderer/lib/appContext'
 import { plural } from '@renderer/lib/format'
 import {
-  DEFAULT_LOCK,
   LOCK_TYPE_INFO,
   LOCK_TYPES,
   type LockDefaults,
@@ -27,6 +26,7 @@ import {
   type OldLockOutcome
 } from '@shared/locks'
 import { CodeShapeFields } from '@renderer/settings/LocksForm'
+import { replacementLock, type CurrentLock } from '@renderer/lib/replacementLock'
 import { call, useRpc } from '@renderer/lib/rpc'
 
 export type LockerIntent = 'assign' | 'leave' | 'recode' | 'move' | 'swap' | 'moveOrSwap' | null
@@ -202,15 +202,15 @@ export function ReplaceLockDialog({
   lockerId,
   lockerNumber,
   lockId,
-  lockType,
+  now,
   held,
   onClose
 }: {
   lockerId: string
   lockerNumber: string
   lockId: string
-  /** The kind of lock on the locker now. */
-  lockType: LockType
+  /** The lock on the locker now: the new one starts the same. */
+  now: CurrentLock
   /** True when a student holds the locker, so a new code is issued for them. */
   held: boolean
   onClose: () => void
@@ -228,12 +228,7 @@ export function ReplaceLockDialog({
   const [serial, setSerial] = useState('')
   const [issued, setIssued] = useState<{ code: string | null } | null>(null)
   const locker = terms.locker.one.toLowerCase()
-  const shape = usual ?? DEFAULT_LOCK
-  const lock = chosen ?? {
-    type: lockType,
-    dials: shape.dials,
-    positionsPerDial: shape.positionsPerDial
-  }
+  const lock = chosen ?? replacementLock(now, usual)
   const info = LOCK_TYPE_INFO[lock.type]
   const fixed = info.hasCode && !info.codeSettable
   if (issued)
@@ -734,7 +729,7 @@ export function StudentLockerCard({
           lockerId={s.locker.id}
           lockerNumber={s.locker.number}
           lockId={lockerRow.lockId}
-          lockType={lockType}
+          now={{ ...lockerRow, lockType }}
           held
           onClose={() => setReplacingLock(false)}
         />

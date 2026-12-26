@@ -12,7 +12,7 @@ import { revealCode } from './repos/codes'
 import { getMeta } from './db/context'
 import { recordPrintJob } from './repos/labels'
 import { getSchoolProfile } from './repos/school'
-import { buildReport, type BuiltReport } from './reports/build'
+import { buildReport, recordReportCodes, reportHasCodes, type BuiltReport } from './reports/build'
 import { reportCsv, reportXlsx } from './reports/export'
 import { overflowingLetters, pdfPageCount, printHtml, printReport, reportToPdf } from './render/pdf'
 import { runLetterJob } from './render/letterJob'
@@ -166,7 +166,7 @@ function readyReport(
     school: getSchoolProfile(db).name,
     demo: getMeta(db, 'demo') === '1'
   }))
-  if (report.revealedLockers.length > 0) {
+  if (reportHasCodes(report)) {
     if (!canRecord()) return { ok: false, message: NEEDS_EDIT }
     const locked = fileSession().read((db) => codesLocked(db))
     if (locked) return { ok: false, message: locked }
@@ -175,7 +175,7 @@ function readyReport(
 }
 
 function recordReport(report: BuiltReport, how: 'printed' | 'exported', to: string): Recorded {
-  const hasCodes = report.revealedLockers.length > 0
+  const hasCodes = reportHasCodes(report)
   const why = recordBlocked(hasCodes)
   if (why !== undefined) return why === null ? { jobId: null } : { refused: why }
   try {
@@ -183,11 +183,15 @@ function recordReport(report: BuiltReport, how: 'printed' | 'exported', to: stri
       {
         action: how === 'printed' ? 'report.printed' : 'report.exported',
         entity: 'print_job',
-        after: { report: report.title, rows: report.rows, to, codes: report.revealedLockers.length }
+        after: {
+          report: report.title,
+          rows: report.rows,
+          to,
+          codes: report.revealedLockers.length + report.looseCodes
+        }
       },
       (db, ctx) => {
-        for (const id of report.revealedLockers)
-          revealCode(db, ctx, id, how === 'printed' ? 'report' : 'export')
+        recordReportCodes(db, ctx, report, how === 'printed' ? 'report' : 'export')
         return how === 'printed' ? recordPrintJob(db, ctx, 'report', report.revealedLockers) : null
       }
     )

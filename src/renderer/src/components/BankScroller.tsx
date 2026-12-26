@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { useTerms } from '@renderer/lib/appContext'
 import { cn } from '@renderer/lib/cn'
@@ -20,9 +20,12 @@ export function BankScroller({
   const measure = useCallback(() => {
     if (box.current) setCue(scrollCue(box.current))
   }, [])
-  useEffect(() => {
+  // Before the first paint: the line above the bank would otherwise push the lockers
+  // down just after they are shown, under a person's pointer.
+  useLayoutEffect(() => {
     const el = box.current
     if (!el) return
+    measure()
     // The box changes with the window, the bank inside it with its lockers.
     const ro = new ResizeObserver(measure)
     ro.observe(el)

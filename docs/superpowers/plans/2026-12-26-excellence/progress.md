@@ -92,3 +92,20 @@ after this point is proven by unit tests only; the final report must say so.
   this work is released are listed in the final report.
 - Task 31 merged: no forgotten awaits in all 118 files of `src/main`; no app code changed. The rule
   does not catch a call marked `void`, or one that ends in `.catch(...)` with no `await`.
+
+## Final reviews and the third GitHub run, 26 Dec 2026, about 6 pm
+
+- Final `/code-review` (high): three important findings, all fixed with tests first (68fee09,
+  23fd6ca, 5436387).
+- Final `/security-review` (one fresh Opus reviewer, reading only): nothing HIGH or MEDIUM in the
+  new work. It pointed out one older gap, now fixed (0705b91): the code of a lock on no locker
+  could be printed on the reset checklist without edit mode, the PIN or a reveal line.
+- Third GitHub run (bd722f2): 101 passed and 1 failed on each of Windows and Mac, 1 skipped on
+  Windows. The failure was a new test that never measured anything (its code was given as text);
+  corrected with the same check and limit. One Mac test failed once and then passed: the line
+  "More lockers to the right" moved the grid down 26 px just after it was drawn. Fixed in the app
+  by measuring before the first paint; the test is unchanged.
+- The new pictures showed a new screen opening part-way down; fixed (ab90f4d).
+- Speed after the work (2,000 students): open 32 ms, save 31, students list 24, lockers list 23,
+  allocation 1,174, export 594. The same as before within normal variation.
+- No Electron self-test has run on Dave's Mac since the file-safety merge.

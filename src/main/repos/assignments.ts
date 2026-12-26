@@ -144,7 +144,8 @@ export function releaseStudent(
 export function markStudentsLeft(
   db: LockerDb,
   ctx: OperatorContext,
-  listed: readonly { id: string; lockerId: string | null }[]
+  listed: readonly { id: string; lockerId: string | null }[],
+  onLeft: (studentId: string) => void = () => undefined
 ): MarkedLeft {
   const lockers = new Set<string>()
   let left = 0
@@ -162,6 +163,7 @@ export function markStudentsLeft(
     }
     if (held !== null) lockers.add(releaseStudent(db, ctx, s.id, { left: true }).lockerId)
     else confirmLeft(db, ctx, s.id)
+    onLeft(s.id)
     left++
   }
   if (left === 0)

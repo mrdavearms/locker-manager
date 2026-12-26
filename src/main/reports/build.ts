@@ -6,8 +6,11 @@ import type { Terminology } from '@shared/terminology'
 import type { LockerDb } from '../db/db'
 import { decryptCode, readCodeKey } from '../codes/cipher'
 import { compareLockerNumbers } from '../locations/lockerNumbers'
+import { logReveal, revealCode } from '../repos/codes'
+import type { OperatorContext } from '../db/context'
 import { getTerms } from '../repos/school'
 import { listGroups } from '../repos/students'
+import { coveredStudents, MARKED_LEFT } from '../repos/history'
 
 // The data behind every list and report (SPEC.md 4.9). Pure reads of the file.
 // Codes are only decrypted when the request asks for them; the caller decides
@@ -16,6 +19,23 @@ import { listGroups } from '../repos/students'
 export interface BuiltReport extends ReportData {
   /** Lockers whose code appears in the report, for the reveal log. */
   revealedLockers: string[]
+  /** Codes in the report of locks that are on no locker. */
+  looseCodes: number
+}
+
+/** Whether the report carries any code, so needs edit mode, the PIN and a record. */
+export const reportHasCodes = (r: BuiltReport): boolean =>
+  r.revealedLockers.length + r.looseCodes > 0
+
+/** Writes every code in the report to the reveal log (one line for all the loose locks). */
+export function recordReportCodes(
+  db: LockerDb,
+  ctx: OperatorContext,
+  r: BuiltReport,
+  where: 'report' | 'export'
+): void {
+  for (const id of r.revealedLockers) revealCode(db, ctx, id, where)
+  if (r.looseCodes > 0) logReveal(db, ctx, null, where)
 }
 
 interface Holder {
@@ -119,6 +139,7 @@ function base(
     confidential: false,
     landscape: info.landscape,
     revealedLockers: [],
+    looseCodes: 0,
     ...partial,
     rows: partial.sections.reduce((n, s) => n + s.rows.length, 0)
   }
@@ -307,6 +328,7 @@ function byBank(db: LockerDb, req: ReportRequest, terms: Terminology): BuiltRepo
 function resetChecklist(db: LockerDb, req: ReportRequest, terms: Terminology): BuiltReport {
   const key = req.includeCodes ? readCodeKey(db) : null
   const revealed: string[] = []
+  let looseCodes = 0
   const rows = db
     .all<{
       locker_id: string | null
@@ -330,6 +352,7 @@ function resetChecklist(db: LockerDb, req: ReportRequest, terms: Terminology): B
       if (r.code_status === 'awaiting_physical_reset' && key && r.code_cipher) {
         code = decryptCode(key, r.code_cipher) ?? ''
         if (code && r.locker_id) revealed.push(r.locker_id)
+        else if (code) looseCodes++
       }
       return {
         done: '',
@@ -351,8 +374,9 @@ function resetChecklist(db: LockerDb, req: ReportRequest, terms: Terminology): B
   if (req.includeCodes) columns.push({ key: 'code', label: 'New code', width: 1.6, kind: 'code' })
   return base(req, {
     note: 'Reset each lock with the master key, tick it here, then click “Reset done” for it in Locker Manager.',
-    confidential: req.includeCodes && revealed.length > 0,
+    confidential: revealed.length + looseCodes > 0,
     revealedLockers: revealed,
+    looseCodes,
     columns,
     sections: [{ heading: null, rows }]
   })
@@ -468,6 +492,7 @@ function changes(db: LockerDb, req: ReportRequest, terms: Terminology): BuiltRep
   const since = req.since ?? new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10)
   const rows = db
     .all<{
+      id: string
       at: string
       operator: string
       machine: string
@@ -476,7 +501,7 @@ function changes(db: LockerDb, req: ReportRequest, terms: Terminology): BuiltRep
       sname: string | null
       lnum: string | null
     }>(
-      `SELECT h.at, h.operator, h.machine, h.action, h.reason,
+      `SELECT h.id, h.at, h.operator, h.machine, h.action, h.reason,
               COALESCE(s.preferred_name, s.first_name) || ' ' || s.last_name AS sname, l.number AS lnum
          FROM audit_log h
          LEFT JOIN student s ON h.entity = 'student' AND s.id = h.entity_id
@@ -495,7 +520,12 @@ function changes(db: LockerDb, req: ReportRequest, terms: Terminology): BuiltRep
       who: r.operator,
       machine: r.machine,
       what: describeAction(r.action),
-      detail: [r.sname ?? (r.lnum ? `${terms.locker.one} ${r.lnum}` : null), r.reason]
+      detail: [
+        r.action === MARKED_LEFT
+          ? coveredStudents(db, r.id)
+          : (r.sname ?? (r.lnum ? `${terms.locker.one} ${r.lnum}` : null)),
+        r.reason
+      ]
         .filter(Boolean)
         .join(' · ')
     }))

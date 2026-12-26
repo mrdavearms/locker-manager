@@ -768,11 +768,13 @@ export function lockersWithAnyCode(db: LockerDb): string[] {
     .map((r) => r.locker_id)
 }
 
-/** Spare codes held in code sets, not tied to any locker. */
+/** Codes not tied to any locker: spares in the code sets, and locks that are on no locker. */
 export function spareCodeCount(db: LockerDb): number {
   return Number(
-    db.get<{ n: number }>('SELECT COUNT(*) AS n FROM code_set_entry WHERE locker_id IS NULL')?.n ??
-      0
+    db.get<{ n: number }>(
+      `SELECT (SELECT COUNT(*) FROM code_set_entry WHERE locker_id IS NULL)
+            + (SELECT COUNT(*) FROM lock WHERE locker_id IS NULL AND code_cipher IS NOT NULL) AS n`
+    )?.n ?? 0
   )
 }
 

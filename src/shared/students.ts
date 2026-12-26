@@ -42,6 +42,8 @@ export interface MarkedLeft {
   lockers: number
   /** Listed students left as they were, because their record has changed since. */
   notMarked: number
+  /** The ids of the students marked, for the history entry. */
+  students?: string[]
 }
 
 export interface ExclusionView {

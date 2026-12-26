@@ -122,3 +122,21 @@ test('arrow keys move along the tabs on Students and Settings', async () => {
   await expect(p.getByRole('tabpanel', { name: 'This computer' })).toBeVisible()
   await l.close()
 })
+
+test('a new screen opens at the top, not as far down as the last one', async () => {
+  const l = await launchApp()
+  const p = l.page
+  await answerNextDialog(l.app, 'open', placeFixture(sharedFolder()))
+  await p.getByTestId('open-file').click()
+  await p.getByTestId('nav-students').click()
+  await expect(p.getByRole('heading', { level: 1, name: 'Students' })).toBeFocused()
+  await p.evaluate('window.scrollTo(0, 400)')
+  await expect.poll(() => p.evaluate('window.scrollY')).toBeGreaterThan(300)
+  // Clicked in the page, so that the test does not scroll the menu into view first.
+  await p
+    .getByTestId('nav-lockers')
+    .evaluate((b) => (b as unknown as { click: () => void }).click())
+  await expect(p.getByRole('heading', { level: 1, name: 'Lockers' })).toBeFocused()
+  await expect.poll(() => p.evaluate('window.scrollY')).toBe(0)
+  await l.close()
+})

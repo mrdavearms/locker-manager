@@ -117,7 +117,9 @@ test('screenshots of a school with lockers given out', async () => {
     await expect(draft).toBeVisible()
     // The plan above the draft changes height while it saves, so scroll once it has settled.
     await p.waitForTimeout(1000)
-    await draft.evaluate('(h) => h.scrollIntoView()')
+    // A real function: Playwright does not call one given as text.
+    await draft.evaluate((h) => (h as unknown as { scrollIntoView: () => void }).scrollIntoView())
+    await expect(draft).toBeInViewport({ ratio: 1 })
     await capture(p, 'allocate-draft')
     await p.getByTestId('commit-allocation').click()
     await expect(p.getByTestId('allocation-done')).toBeVisible()

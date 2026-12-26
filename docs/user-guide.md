@@ -678,8 +678,8 @@ When one locker's lock is lost, cut off or swapped for another:
 
 1. Click **Lockers** on the left, click the locker, then click **Replace this lock…**. The
    same button is in the student's panel.
-2. Choose what happened to the old lock, and the kind of new lock. Type its serial if you
-   like.
+2. Choose what happened to the old lock, and the kind of new lock. The box starts with the
+   same kind and the same number of dials as the lock there now. Type its serial if you like.
 3. Click **Replace the lock**.
 
 What happens next depends on the new lock:
@@ -724,7 +724,8 @@ it, on which computer, and when. Up to 50 changes can be undone while the file i
 in a very large file). Setting or changing the PIN clears the list of changes to undo.
 
 To find a change, type in the search box at the top of History: part of a student's name,
-the name of the person who made it, a word from the reason, or a whole locker number.
+the name of the person who made it, a word from the reason, or a whole locker number. Students marked
+as left together are one line: search for any of them by name to find it.
 
 **Put one student or locker back**: on the History screen, find the change and click **Put
 back to before this…** under the student's or locker's name. The app finds that record in the
@@ -1021,7 +1022,8 @@ You can do your work without a mouse.
 - In a row of tabs, such as **Enrolled** and **Possible leavers** on the Students screen, or
   the list on the Settings screen, use the arrow keys.
 - When a locker's or student's details are open, **Esc** closes them and takes you back to
-  where you were.
+  where you were. While you are typing in a box, **Esc** leaves them open, so nothing you have
+  typed is lost.
 - In an import, **Tab** to the row numbers, move with the arrow keys and press **Enter** to
   choose the heading row.
 - **Ctrl+K** (Cmd+K on a Mac) finds a student or locker. **Ctrl+Z** undoes.

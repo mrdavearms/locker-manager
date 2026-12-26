@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 
 /**
  * When the screen changes, puts the focus on the new screen's main heading, so a
- * keyboard or screen reader user starts there. `screen` is null until the first
+ * keyboard or screen reader user starts there, and shows it from the top. `screen` is null until the first
  * screen is known; the first one is left alone. A dialog, or anything in the new
  * screen that takes the focus, wins.
  */
@@ -23,7 +23,9 @@ export function useHeadingFocus(screen: string | null): void {
       // person has moved on): leave it there.
       if (document.activeElement !== main && main.contains(document.activeElement)) return true
       heading.tabIndex = -1
-      heading.focus()
+      // The page is one long scroll, so a new screen would open as far down as the last one.
+      window.scrollTo(0, 0)
+      heading.focus({ preventScroll: true })
       return true
     }
     // One turn later (a closing dialog hands the focus back first), and again

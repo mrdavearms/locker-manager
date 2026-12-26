@@ -317,7 +317,7 @@ function LockerPanel({
           lockerId={l.id}
           lockerNumber={l.number}
           lockId={l.lockId}
-          lockType={l.lockType}
+          now={{ ...l, lockType: l.lockType }}
           held={l.holders.length > 0}
           onClose={() => setDialog(null)}
         />

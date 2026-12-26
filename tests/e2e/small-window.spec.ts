@@ -122,11 +122,9 @@ test('the Locker column stays in view beside an open student', async () => {
   await p.locator('[data-student-id]').first().click()
   await expect(p.locator('[data-detail-panel]')).toBeVisible()
   const table = p.getByRole('table', { name: 'Students' })
-  const past: number = await table.evaluate(`(t) => {
-    const heads = [...t.querySelectorAll('th')].filter((h) => h.offsetWidth > 0)
-    const box = t.parentElement.getBoundingClientRect()
-    return heads.at(-1).getBoundingClientRect().right - box.right
-  }`)
+  const head = (await table.locator('th:visible').last().boundingBox())!
+  const box = (await table.locator('..').boundingBox())!
+  const past = head.x + head.width - (box.x + box.width)
   expect(past).toBeLessThanOrEqual(1)
   await l.close()
 })

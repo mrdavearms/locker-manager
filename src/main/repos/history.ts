@@ -5,6 +5,34 @@ import type { LockerDb } from '../db/db'
 // The history screen and quick search (SPEC.md 4.11 and 4.12). History lines
 // never contain codes; names are looked up live from the records they point at.
 
+/** The one action that covers many students in a single entry. */
+export const MARKED_LEFT = 'students.marked_left'
+
+/** The students of an entry that covers many, such as "Mark all as left". */
+const COVERED = `json_each(h.before, '$.students') j JOIN student c ON c.id = j.value`
+const COVERED_FULL_NAME = `lower(c.first_name || ' ' || c.last_name)`
+const COVERED_KNOWN_AS = `COALESCE(c.preferred_name, c.first_name) || ' ' || c.last_name`
+const NAMES_SHOWN = 3
+
+/**
+ * Who such an entry covers, for its "About" text: the first few names, those that match
+ * `search` first, and how many more. null when the entry does not say.
+ */
+export function coveredStudents(db: LockerDb, entryId: string, search = ''): string | null {
+  const names = db
+    .all<{ name: string }>(
+      `SELECT ${COVERED_KNOWN_AS} AS name FROM audit_log h, ${COVERED}
+        WHERE h.id = $id
+        ORDER BY (instr(${COVERED_FULL_NAME}, $q) > 0 OR instr(lower(${COVERED_KNOWN_AS}), $q) > 0) DESC, j.key`,
+      { $id: entryId, $q: search.trim().toLowerCase() }
+    )
+    .map((r) => r.name)
+  if (names.length === 0) return null
+  const more = names.length - NAMES_SHOWN
+  const shown = names.slice(0, NAMES_SHOWN).join(', ')
+  return more > 0 ? `${shown} and ${more} more` : shown
+}
+
 export function listHistory(
   db: LockerDb,
   opts: { search?: string; limit: number; before?: string }
@@ -17,7 +45,9 @@ export function listHistory(
   }
   if (opts.search?.trim()) {
     where.push(`(lower(h.operator) LIKE $q OR lower(h.action) LIKE $q OR lower(COALESCE(h.reason,'')) LIKE $q
-                OR lower(COALESCE(s.first_name || ' ' || s.last_name, '')) LIKE $q OR lower(COALESCE(l.number, '')) = $exact)`)
+                OR lower(COALESCE(s.first_name || ' ' || s.last_name, '')) LIKE $q OR lower(COALESCE(l.number, '')) = $exact
+                OR (h.action = '${MARKED_LEFT}' AND EXISTS (SELECT 1 FROM ${COVERED}
+                     WHERE ${COVERED_FULL_NAME} LIKE $q OR lower(${COVERED_KNOWN_AS}) LIKE $q)))`)
     params.$q = `%${opts.search.trim().toLowerCase()}%`
     params.$exact = opts.search.trim().toLowerCase()
   }
@@ -52,7 +82,10 @@ export function listHistory(
       entity: r.entity,
       entityId: r.entity_id,
       reason: r.reason,
-      detail: r.sname ?? (r.lnum ? `Locker ${r.lnum}` : null)
+      detail:
+        r.action === MARKED_LEFT
+          ? coveredStudents(db, r.id, opts.search)
+          : (r.sname ?? (r.lnum ? `Locker ${r.lnum}` : null))
     }))
 }
 
