@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -23,7 +24,9 @@ import {
 import { detectPreset, mapColumns, PRESETS } from '@shared/importPresets'
 import { Banner } from '@renderer/components/Banner'
 import { Button } from '@renderer/components/Button'
+import { Checkbox, Radio } from '@renderer/components/Choice'
 import { Field, SectionCard, Select, TextInput } from '@renderer/components/Field'
+import { Skeleton } from '@renderer/components/Skeleton'
 import { useAction, useTerms } from '@renderer/lib/appContext'
 import type { Screen } from '@renderer/components/NavRail'
 import { cn } from '@renderer/lib/cn'
@@ -127,7 +130,7 @@ function ChooseStep({
                 <FileSpreadsheet size={18} className="text-brand" aria-hidden />
                 <span className="flex-1 font-semibold">{f.name}</span>
                 <button
-                  className="text-ink-muted underline"
+                  className="min-h-6 text-ink-muted underline"
                   onClick={() => setFiles(files.filter((_, j) => j !== i))}
                 >
                   Remove
@@ -201,7 +204,7 @@ function HeaderRows({
               className={cn(
                 'cursor-pointer border-b border-line',
                 ri === headerRow
-                  ? 'bg-panel font-semibold text-on-panel'
+                  ? 'bg-selected font-semibold'
                   : ri < headerRow
                     ? 'text-ink-muted'
                     : 'hover:bg-surface-muted'
@@ -211,7 +214,7 @@ function HeaderRows({
                 {/* Its click reaches the row's handler. */}
                 <button
                   type="button"
-                  className="min-h-6 min-w-6 px-1 py-1 text-left"
+                  className="flex min-h-6 min-w-6 items-center gap-1 px-1 py-1 text-left"
                   aria-label={`Use row ${ri + 1} as the column headings`}
                   aria-pressed={ri === headerRow}
                   tabIndex={ri === stop ? 0 : -1}
@@ -224,6 +227,7 @@ function HeaderRows({
                   }}
                 >
                   {ri + 1}
+                  {ri === headerRow && <Check size={14} aria-hidden />}
                 </button>
               </td>
               {r.map((c, ci) => (
@@ -357,9 +361,8 @@ function ColumnsStep({
                 Where does each student’s {terms.yearLevel.one.toLowerCase()} come from?
               </legend>
               <div className="mt-2 flex flex-wrap items-center gap-4 text-sm">
-                <label className="flex items-center gap-2">
-                  <input
-                    type="radio"
+                <label className="flex min-h-6 items-center gap-2">
+                  <Radio
                     name={`ys-${i}`}
                     checked={s.yearSource === 'column'}
                     disabled={s.mapping.yearLevel === undefined}
@@ -367,18 +370,16 @@ function ColumnsStep({
                   />{' '}
                   Its own column
                 </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="radio"
+                <label className="flex min-h-6 items-center gap-2">
+                  <Radio
                     name={`ys-${i}`}
                     checked={s.yearSource === 'group'}
                     onChange={() => set({ yearSource: 'group' })}
                   />{' '}
                   The {terms.group.one.toLowerCase()} code (07A is year 7)
                 </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="radio"
+                <label className="flex min-h-6 items-center gap-2">
+                  <Radio
                     name={`ys-${i}`}
                     checked={s.yearSource === 'fixed'}
                     onChange={() => set({ yearSource: 'fixed' })}
@@ -432,7 +433,12 @@ function CheckStep({
         {problem} Go back and check the columns, or choose the file again.
       </SectionCard>
     )
-  if (!analysis) return <SectionCard title="Checking…">Reading every row…</SectionCard>
+  if (!analysis)
+    return (
+      <SectionCard title="Checking every row…">
+        <Skeleton lines={5} />
+      </SectionCard>
+    )
   const errors = analysis.problems.filter((p) => p.severity === 'error')
   const warnings = analysis.problems.filter((p) => p.severity === 'warning')
   const infos = analysis.problems.filter((p) => p.severity === 'info')
@@ -446,18 +452,16 @@ function CheckStep({
           <fieldset>
             <legend className="text-sm font-semibold">Surnames with de, van, von and so on</legend>
             <div className="mt-2 space-y-1 text-sm">
-              <label className="flex items-center gap-2">
-                <input
-                  type="radio"
+              <label className="flex min-h-6 items-center gap-2">
+                <Radio
                   name="particles"
                   checked={options.particles === 'capital'}
                   onChange={() => onOptions({ ...options, particles: 'capital' })}
                 />{' '}
                 Capitals: De La Rue, Van Bergen
               </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="radio"
+              <label className="flex min-h-6 items-center gap-2">
+                <Radio
                   name="particles"
                   checked={options.particles === 'lower'}
                   onChange={() => onOptions({ ...options, particles: 'lower' })}
@@ -467,9 +471,8 @@ function CheckStep({
             </div>
           </fieldset>
           <label className="flex items-start gap-3 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1 size-4"
+            <Checkbox
+              className="mt-0.5"
               checked={options.wholeSchool}
               onChange={(e) => onOptions({ ...options, wholeSchool: e.target.checked })}
             />
@@ -624,9 +627,7 @@ function Ticklist<T>({
             return (
               <li key={k}>
                 <label className="flex cursor-pointer items-start gap-3 py-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4"
+                  <Checkbox
                     checked={selected.has(k)}
                     onChange={(e) => {
                       const next = new Set(selected)
@@ -856,9 +857,7 @@ export function ImportWizard({
     <div className="w-full space-y-6 px-6 py-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-ink-muted">
-            Import students
-          </p>
+          <h1 className="text-3xl font-semibold">Import students</h1>
           {step !== 'done' && (
             <ol className="mt-3 flex flex-wrap items-center gap-2" aria-label="Steps">
               {STEPS.map((s, i) => (
@@ -967,7 +966,6 @@ export function ImportWizard({
           )}
           {step === 'compare' && (
             <Button
-              variant="accent"
               size="lg"
               disabled={busy || !analysis}
               onClick={() => void apply()}

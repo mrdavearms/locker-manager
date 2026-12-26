@@ -7,7 +7,8 @@ says how to use them. Printed labels and letters have their own layout and are n
 ## Principles
 
 - One enamel panel (`--color-panel`) per screen.
-- The stencil face is for locker numbers and counts only.
+- The stencil face is for locker numbers and counts only, and only at about 30px or more: at
+  tile size its 4 reads as "4.". Smaller numbers use the heading face.
 - Warm paper, hairlines, almost no shadow.
 - Calm but dense: 12 or more table rows visible at 1200 by 768.
 - Orange (`--color-accent`, `--color-selected`) is for focus, selection and the dial only.
@@ -49,7 +50,7 @@ Every colour has a light and a dark value, and the high-contrast setting strengt
 lines. Use the token, never a hex value in a screen.
 
 - Locker states: `--color-locker-spare`, `-held`, `-reserved`, `-out`, each with an `-edge`
-  for the state stripe.
+  for the state stripe. A tile always shows its state word too (`src/renderer/src/lib/lockerState.ts`).
 - Groups: `--color-group-1` to `--color-group-10`, with ink text and the group's name.
 - Selection: `--color-selected`.
 - Contrast is checked by `tests/renderer/contrast.test.ts` (WCAG 2.2 AA): text 4.5:1,
@@ -80,6 +81,7 @@ The ratio is the lowest against the backgrounds named.
 | `EmptyState` | Says what would be here and, if there is one, the next step. Never a bare "No results". |
 | `Skeleton` | Stands in for content that is loading. It announces "Loading" to screen readers. |
 | `DataTable` | Real table markup, sticky header, compact rows, selected row in `--color-selected`. Give it a `label`. A row is chosen with its button, so the keyboard works. |
+| `BankScroller` | Wraps a bank of lockers. When the bank is wider than the window it says which way there is more and fades that edge. |
 | `Banner` | For states that change what the operator can do. |
 
 Screen words such as locker and group names come from `useTerms()`.

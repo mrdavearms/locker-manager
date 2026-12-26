@@ -12,9 +12,15 @@ const css = readFileSync(resolve('src/renderer/src/styles.css'), 'utf8').replace
   ''
 )
 
+const rule = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?\})\s*\}/.exec(css)?.[1] ?? ''
+
 it('switches transitions off when motion is reduced', () => {
-  const rule = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?\})\s*\}/.exec(css)?.[1] ?? ''
-  expect(rule).toContain('animation-duration')
   expect(rule).toMatch(/transition:\s*none !important/)
   expect(rule).not.toContain('transition-duration')
+})
+
+// A shortened animation still shows its first frame: a dialog drawn at 96% of its size.
+it('switches animations off when motion is reduced', () => {
+  expect(rule).toMatch(/animation:\s*none !important/)
+  expect(rule).not.toContain('animation-duration')
 })

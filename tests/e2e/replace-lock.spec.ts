@@ -51,3 +51,30 @@ test('replace a held lock, then swap it for a fixed-code padlock', async () => {
   await expect(p.getByLabel('Code 1 2 3 4')).toBeVisible()
   await l.close()
 })
+
+test('recording a new padlock shows the serial on record and says blank removes it', async () => {
+  const share = sharedFolder()
+  const l = await launchApp()
+  const p = l.page
+  await answerNextDialog(l.app, 'open', placeFixture(share))
+  await p.getByTestId('open-file').click()
+
+  await p.getByTestId('nav-lockers').click()
+  await p.locator('button[data-locker-id]').first().click()
+  await p.getByTestId('replace-lock-open').click()
+  const replace = p.getByTestId('replace-lock')
+  await replace.getByLabel('What happened to the old lock?').selectOption('lost')
+  await replace
+    .getByLabel('Kind of new lock')
+    .selectOption({ label: 'Combination padlock (fixed code)' })
+  await replace.getByLabel('Code (optional)').fill('1234')
+  await replace.getByLabel('Serial (optional)').fill('SN-0001')
+  await p.getByTestId('confirm-replace-lock').click()
+  await expect(replace).toHaveCount(0)
+
+  await p.getByTestId('record-padlock-open').click()
+  await expect(p.getByTestId('record-padlock')).toContainText(
+    'On record now: SN-0001. Leaving this blank removes it.'
+  )
+  await l.close()
+})

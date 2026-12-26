@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowLeftRight, DoorOpen, KeyRound, Lock, Mail, MoveRight, UserMinus } from 'lucide-react'
 import type { StudentView } from '@shared/students'
 import { Button } from '@renderer/components/Button'
+import { Checkbox } from '@renderer/components/Choice'
 import { CodeBoxes, CodeReveal } from '@renderer/components/CodeReveal'
 import { Field, Select, TextInput } from '@renderer/components/Field'
 import { Modal } from '@renderer/components/Modal'
@@ -89,11 +90,16 @@ export function IssuedDialog({
 export function RecordPadlockDialog({
   lockerId,
   lockerNumber,
+  lockId,
+  lockSerial,
   replacing,
   onClose
 }: {
   lockerId: string
   lockerNumber: string
+  lockId: string
+  /** The serial on record now. */
+  lockSerial: string | null
   /** True when the locker already has a padlock with a code recorded. */
   replacing: boolean
   onClose: () => void
@@ -104,6 +110,8 @@ export function RecordPadlockDialog({
   const gate = useCodeGate()
   const [code, setCode] = useState('')
   const [serial, setSerial] = useState('')
+  // As it was when the dialog opened: the change is refused if that lock has since gone.
+  const [shown] = useState({ lockId, serial: lockSerial })
   const locker = terms.locker.one.toLowerCase()
   return (
     <Modal
@@ -133,7 +141,15 @@ export function RecordPadlockDialog({
             onChange={(e) => setCode(e.target.value)}
           />
         </Field>
-        <Field label="Serial (optional)" htmlFor="padlock-serial">
+        <Field
+          label="Serial (optional)"
+          hint={
+            shown.serial
+              ? `On record now: ${shown.serial}. Leaving this blank removes it.`
+              : undefined
+          }
+          htmlFor="padlock-serial"
+        >
           <TextInput
             id="padlock-serial"
             autoComplete="off"
@@ -159,6 +175,7 @@ export function RecordPadlockDialog({
               if (!(await gate())) return
               await call('codes.setFixed', {
                 lockerId,
+                lockId: shown.lockId,
                 code,
                 serial: serial.trim() || null
               })
@@ -184,12 +201,14 @@ const OLD_LOCK_CHOICES: Record<OldLockOutcome, string> = {
 export function ReplaceLockDialog({
   lockerId,
   lockerNumber,
+  lockId,
   lockType,
   held,
   onClose
 }: {
   lockerId: string
   lockerNumber: string
+  lockId: string
   /** The kind of lock on the locker now. */
   lockType: LockType
   /** True when a student holds the locker, so a new code is issued for them. */
@@ -201,6 +220,8 @@ export function ReplaceLockDialog({
   const notify = useNotify()
   const gate = useCodeGate()
   const { data: usual } = useRpc('locks.defaults.get', {})
+  // As it was when the dialog opened: the change is refused if that lock has since gone.
+  const [shownLockId] = useState(lockId)
   const [old, setOld] = useState<OldLockOutcome | ''>('')
   const [chosen, setChosen] = useState<LockDefaults | null>(null)
   const [code, setCode] = useState('')
@@ -325,6 +346,7 @@ export function ReplaceLockDialog({
               if (typed && !(await gate())) return
               const r = await call('locks.replace', {
                 lockerId,
+                lockId: shownLockId,
                 old,
                 lock,
                 code: typed,
@@ -521,6 +543,7 @@ export function StudentLockerCard({
           {s.active && (
             <Button
               size="sm"
+              variant="secondary"
               disabled={!canEdit}
               aria-describedby={whyId}
               onClick={() => setDialog('assign')}
@@ -533,7 +556,7 @@ export function StudentLockerCard({
           {s.active && !s.notInImportSince && (
             <Button
               size="sm"
-              variant="secondary"
+              variant="ghost"
               disabled={!canEdit}
               aria-describedby={whyId}
               onClick={() => setDialog('leave')}
@@ -706,20 +729,23 @@ export function StudentLockerCard({
           </div>
         </Modal>
       )}
-      {replacingLock && s.locker && lockType !== null && (
+      {replacingLock && s.locker && lockType !== null && lockerRow?.lockId && (
         <ReplaceLockDialog
           lockerId={s.locker.id}
           lockerNumber={s.locker.number}
+          lockId={lockerRow.lockId}
           lockType={lockType}
           held
           onClose={() => setReplacingLock(false)}
         />
       )}
-      {dialog === 'recode' && s.locker && fixedPadlock && (
+      {dialog === 'recode' && s.locker && fixedPadlock && lockerRow?.lockId && (
         <RecordPadlockDialog
           lockerId={s.locker.id}
           lockerNumber={s.locker.number}
-          replacing={lockerRow?.codeStatus !== 'reset_no_code'}
+          lockId={lockerRow.lockId}
+          lockSerial={lockerRow.lockSerial}
+          replacing={lockerRow.codeStatus !== 'reset_no_code'}
           onClose={close}
         />
       )}
@@ -924,16 +950,17 @@ export function ResetList({
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button
           size="sm"
-          variant="secondary"
+          variant="ghost"
           onClick={() => setTicked(new Set(resettable.map((t) => t.lockId)))}
         >
           Tick all
         </Button>
-        <Button size="sm" variant="secondary" onClick={() => setTicked(new Set())}>
+        <Button size="sm" variant="ghost" onClick={() => setTicked(new Set())}>
           Untick all
         </Button>
         <Button
           size="sm"
+          variant="secondary"
           disabled={!canEdit || chosen.length === 0}
           aria-describedby={!canEdit || chosen.length === 0 ? 'reset-why-not' : undefined}
           onClick={() =>
@@ -959,17 +986,18 @@ export function ResetList({
         {tasks.map((t) => (
           <li key={t.lockId} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
             {t.status === 'reset_no_code' ? (
-              <span className="size-4" aria-hidden />
+              <span className="size-6" aria-hidden />
             ) : (
-              <input
-                type="checkbox"
-                className="size-4"
+              <Checkbox
+                className="size-6"
                 aria-label={`${terms.locker.one} ${t.lockerNumber ?? 'spare'} is reset`}
                 checked={ticked.has(t.lockId)}
                 onChange={(e) => toggle(t.lockId, e.target.checked)}
               />
             )}
-            <span className="stencil w-16 text-2xl leading-none">{t.lockerNumber ?? '?'}</span>
+            <span className="w-16 font-display text-2xl leading-none font-bold">
+              {t.lockerNumber ?? '?'}
+            </span>
             <span className="flex-1">
               {t.holder ?? `Spare ${terms.locker.one.toLowerCase()}`}
               <span className="block text-ink-muted">
@@ -983,6 +1011,7 @@ export function ResetList({
             {t.status === 'reset_no_code' && t.lockerId ? (
               <Button
                 size="sm"
+                variant="secondary"
                 disabled={!canEdit}
                 aria-describedby={canEdit ? undefined : 'reset-why-not'}
                 data-testid="issue-code"
@@ -999,6 +1028,7 @@ export function ResetList({
             ) : (
               <Button
                 size="sm"
+                variant="secondary"
                 disabled={!canEdit}
                 aria-describedby={canEdit ? undefined : 'reset-why-not'}
                 onClick={() =>

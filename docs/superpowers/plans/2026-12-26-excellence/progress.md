@@ -17,7 +17,10 @@ Branch: `excellence/integration`. Restore point: branch `backup/pre-excellence` 
 | 16 to 19 Accessibility part 2 | DONE (Sonnet), merged; `accessibility.spec.ts` is UNRUN until GitHub | commits e963f3c, 74527bb, 0b812e2, 08b2834. After the merge: `npm run check` 740 of 740, build passes. New colours not yet looked at |
 | 30 Faster checks on GitHub | DONE (Sonnet), merged | commit e40d822; 740 unit tests after the merge. The workflow is proven once GitHub runs it |
 | 26, 27 Leavers and fixed padlocks | DONE (Opus), merged; e2e specs `leavers`, `fixed-padlock` UNRUN until GitHub | commits 3241532, e608766. Nobody has seen these screens yet |
-| 28 Replace this lock | DONE (Opus), merged at cbccd36; follow-up building: never replace a lock twice in a conflict merge | 872 unit tests, lint, format, types, build after the merge; e2e `replace-lock` UNRUN until GitHub |
+| 28 Replace this lock | DONE (Opus), merged with its follow-up 48d2c1f | 884 unit tests after the merge; e2e `replace-lock` UNRUN until GitHub |
+| 24 Website matches the app | DONE (Sonnet, download page added here), merged | `siteFonts` test covers every page; nobody has seen the pages in a browser yet |
+| 25 Teal icon proposal | DONE (Sonnet), merged; the choice is Dave's | `docs/design/icon-proposal/preview.png` |
+| 23 Screens pass 2 | DONE (Opus), merged; UNSEEN until GitHub's pictures arrive | 898 unit tests after the merge; e2e `locker-tiles`, `small-window` UNRUN until GitHub |
 
 Notes for whoever continues:
 
@@ -73,3 +76,10 @@ after this point is proven by unit tests only; the final report must say so.
   failures came from the stricter `accessibility.spec.ts` and were real: locker panel list
   structure, two 20 px tick boxes, a 4 px grab area on the label layout (fixed in 2b89be6), and,
   once on the Mac, late text colours after a change to dark with reduced motion on.
+- Chance failure fixed: "labels and lists have the locker once" searched random IDs for a 4-digit
+  code (about 13% false failures). It now checks only what a label prints.
+- Second GitHub run (862c9c2): 95 passed on each of Windows and Mac, including `leavers`,
+  `fixed-padlock`, `replace-lock`, `pin-wait` and `import-cut-off`. One failure on both: a tick box
+  half behind the bottom bar in a small window (a false alarm; the size check now measures again in
+  the middle of the window, and a new test proves it still finds small buttons). One test on the Mac
+  failed once: the tour dialog was measured in the first frame of its opening animation (fixed).

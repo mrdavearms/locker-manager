@@ -75,6 +75,15 @@ function requireLock(db: LockerDb, lockerId: string): string {
   return lock.id
 }
 
+/**
+ * Refuses a change meant for a lock that is no longer the one on that locker: replaced
+ * since the person was shown it, on this screen or in another version of the file.
+ */
+function requireShownLock(db: LockerDb, lockerId: string, lockId: string | undefined): void {
+  if (lockId !== undefined && lockForLocker(db, lockerId)?.id !== lockId)
+    throw new Error('That lock has already been replaced or removed, so nothing was changed.')
+}
+
 export const lockerHandlers: Pick<Handlers, Keys> = {
   'codes.rules.get': { kind: 'read', run: (db) => codeRules(db) },
   'codes.rules.set': {
@@ -171,6 +180,7 @@ export const lockerHandlers: Pick<Handlers, Keys> = {
       after: { serial: p.serial }
     }),
     run: (db, ctx, p) => {
+      requireShownLock(db, p.lockerId, p.lockId)
       const lockId = requireLock(db, p.lockerId)
       const info = LOCK_TYPE_INFO[lockForLocker(db, p.lockerId)!.type]
       if (!info.hasCode || info.codeSettable)
@@ -192,6 +202,7 @@ export const lockerHandlers: Pick<Handlers, Keys> = {
       after: { oldLock: p.old, newLock: p.lock.type, serial: p.serial }
     }),
     run: (db, ctx, p) => {
+      requireShownLock(db, p.lockerId, p.lockId)
       // As for codes.setFixed: typing a code in shows nothing, but the PIN still applies.
       if (p.code !== null) assertCodesAllowed(db)
       const { code } = replaceLock(db, ctx, p.lockerId, p)

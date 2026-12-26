@@ -27,17 +27,52 @@ const SCREENS = [
   ['nav-settings', 'Settings']
 ] as const
 
-async function check(page: Page, where: string): Promise<void> {
-  await expect(page.getByText('Loading…')).toHaveCount(0)
-  await page.waitForTimeout(400)
+type Violations = Awaited<ReturnType<AxeBuilder['analyze']>>['violations']
+
+/**
+ * True when a target is still too small once it is in the middle of the window. axe
+ * counts a control half behind the bottom bar as small, though a scroll brings it clear.
+ */
+async function stillTooSmall(page: Page, selector: string): Promise<boolean> {
+  const y = await page.evaluate<number>('window.scrollY')
+  await page.evaluate(
+    `document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: 'center' })`
+  )
+  const r = await new AxeBuilder({ page })
+    .include(selector)
+    .withRules(['target-size'])
+    .setLegacyMode(true)
+    .analyze()
+  await page.evaluate(`window.scrollTo(0, ${y})`)
+  return r.violations.length > 0
+}
+
+async function problems(page: Page): Promise<Violations> {
   const r = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'])
     .exclude('iframe')
     .setLegacyMode(true)
     .analyze()
+  const out: Violations = []
+  for (const v of r.violations) {
+    if (v.id !== 'target-size') {
+      out.push(v)
+      continue
+    }
+    const nodes: typeof v.nodes = []
+    for (const n of v.nodes)
+      if (await stillTooSmall(page, n.target.map(String).join(' '))) nodes.push(n)
+    if (nodes.length > 0) out.push({ ...v, nodes })
+  }
+  return out
+}
+
+async function check(page: Page, where: string): Promise<void> {
+  await expect(page.getByText('Loading…')).toHaveCount(0)
+  await page.waitForTimeout(400)
   expect
     .soft(
-      r.violations.map(
+      (await problems(page)).map(
         (v) =>
           `${where}: ${v.id} [${v.impact}] (${v.nodes.length}) ${v.nodes[0]?.target.join(' ')} ${v.nodes[0]?.failureSummary ?? ''}`
       ),
@@ -102,6 +137,24 @@ async function everySettingsTab(page: Page, where: string): Promise<void> {
     await check(page, `${where}: Settings ${(await tabs.nth(i).innerText()).trim()}`)
   }
 }
+
+test('the size check still finds buttons that are too small', async () => {
+  const l = await start()
+  await l.page.evaluate(`(() => {
+    const box = document.createElement('div')
+    box.style.cssText = 'position:fixed;top:0;left:0;z-index:9999;display:flex'
+    for (const name of ['One', 'Two']) {
+      const b = document.createElement('button')
+      b.setAttribute('aria-label', name)
+      b.style.cssText = 'width:10px;height:10px;padding:0'
+      box.append(b)
+    }
+    document.body.append(box)
+  })()`)
+  const small = (await problems(l.page)).find((v) => v.id === 'target-size')
+  expect(small?.nodes).toHaveLength(2)
+  await l.close()
+})
 
 for (const scheme of SCHEMES) {
   test(`every main screen passes the automatic WCAG 2.2 AA checks, ${scheme}`, async () => {

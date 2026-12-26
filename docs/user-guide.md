@@ -591,7 +591,8 @@ new code means a new padlock.
 2. Find the student and click **New code…**. On the Lockers screen, click the locker and
    then **Record a new padlock…**.
 3. Type the code and, if you like, the serial from the padlock's tag. Click **Record the new
-   padlock**. If you leave the serial blank, the old padlock's serial is not kept.
+   padlock**. The box shows any serial on record; leaving it blank
+   removes that serial.
 
 If the old padlock was lost or cut off, or the new lock is a different kind, use **Replace
 this lock…** instead, so the file says what happened to the old one.

@@ -1,10 +1,23 @@
-import { memo, useCallback, useEffect, useState } from 'react'
-import { Accessibility, Ban, FileInput, Search, SpellCheck, UserPlus, UserX } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  Accessibility,
+  Ban,
+  FileInput,
+  Search,
+  SpellCheck,
+  UserPlus,
+  Users,
+  UserX
+} from 'lucide-react'
 import type { StudentFilter, StudentView } from '@shared/students'
+import type { Terminology } from '@shared/terminology'
 import { AddStudentDialog } from '@renderer/components/AddStudentDialog'
 import { Button } from '@renderer/components/Button'
-import { Field, SectionCard, TextInput } from '@renderer/components/Field'
+import { DataTable, type Column } from '@renderer/components/DataTable'
+import { EmptyState } from '@renderer/components/EmptyState'
+import { Field, SectionCard, Select, TextInput } from '@renderer/components/Field'
 import { Modal } from '@renderer/components/Modal'
+import { Skeleton } from '@renderer/components/Skeleton'
 import { YearGroupFields } from '@renderer/components/YearGroupFields'
 import { WhyNot } from '@renderer/components/WhyNot'
 import {
@@ -18,6 +31,7 @@ import { cn } from '@renderer/lib/cn'
 import { useEscapeToClose, usePanelFocus } from '@renderer/lib/detailPanel'
 import { formatWhen, plural } from '@renderer/lib/format'
 import { leavingCounts, leavingText, lockerCount, possibleLeavers } from '@renderer/lib/leavers'
+import { noStudents } from '@renderer/lib/noStudents'
 import { tabKeys } from '@renderer/lib/tabKeys'
 import { call, useRpc } from '@renderer/lib/rpc'
 import { IssuedDialog, StudentLockerCard, type LockerIntent } from '@renderer/lockers/LockerActions'
@@ -113,6 +127,7 @@ function StudentPanel({
           <Button
             className="mt-2"
             size="sm"
+            variant="secondary"
             disabled={!canEdit}
             aria-describedby={whyId}
             onClick={() =>
@@ -158,7 +173,7 @@ function StudentPanel({
         {dirty && (
           <div className="flex justify-end gap-2">
             <Button
-              variant="secondary"
+              variant="ghost"
               size="sm"
               onClick={() => (
                 setFirst(s.firstName),
@@ -170,6 +185,7 @@ function StudentPanel({
             </Button>
             <Button
               size="sm"
+              variant="secondary"
               onClick={() =>
                 void act(async () => {
                   await call('student.update', {
@@ -209,7 +225,7 @@ function StudentPanel({
         {placementDirty && (
           <div className="flex justify-end gap-2">
             <Button
-              variant="secondary"
+              variant="ghost"
               size="sm"
               onClick={() => (setYearLevel(s.yearLevel ?? ''), setGroupCode(s.groupCode ?? ''))}
             >
@@ -217,6 +233,7 @@ function StudentPanel({
             </Button>
             <Button
               size="sm"
+              variant="secondary"
               disabled={!canEdit}
               aria-describedby={whyId}
               data-testid="student-placement-save"
@@ -338,12 +355,13 @@ function StudentPanel({
           </Button>
         )}
         {s.notInImportSince && s.active && (
-          <div className="rounded-xl bg-accent-soft p-3 text-sm">
+          <div className="rounded-xl bg-warn-soft p-3 text-sm">
             <p className="font-semibold">Not in the import of {formatWhen(s.notInImportSince)}</p>
             <p className="text-ink-muted">They may have left. Check with the {terms.office.one}.</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <Button
                 size="sm"
+                variant="secondary"
                 disabled={!canEdit}
                 aria-describedby={whyId}
                 onClick={() =>
@@ -443,6 +461,7 @@ function ExclusionsCard(): React.JSX.Element {
       actions={
         <Button
           size="sm"
+          variant="secondary"
           disabled={!canEdit}
           aria-describedby={canEdit ? undefined : 'students-locked'}
           onClick={() => setAdding({ kind: 'group', value: '', reason: '' })}
@@ -481,9 +500,8 @@ function ExclusionsCard(): React.JSX.Element {
         >
           <div className="grid gap-4">
             <Field label="What to exclude" htmlFor="ex-kind">
-              <select
+              <Select
                 id="ex-kind"
-                className="h-11 w-full rounded-xl border border-line-strong bg-surface px-3"
                 value={adding.kind}
                 onChange={(e) =>
                   setAdding({
@@ -495,7 +513,7 @@ function ExclusionsCard(): React.JSX.Element {
               >
                 <option value="group">A {terms.group.one.toLowerCase()}</option>
                 <option value="year_level">A {terms.yearLevel.one.toLowerCase()}</option>
-              </select>
+              </Select>
             </Field>
             <Field
               label={adding.kind === 'group' ? `${terms.group.one} code` : terms.yearLevel.one}
@@ -683,55 +701,55 @@ function SelectedStudent({
   )
 }
 
-/**
- * One row of the Students table. Memoised so typing in the search box (state in
- * the screen) does not redraw every row of a 2,000-student school.
- */
-const StudentRow = memo(function StudentRow({
-  s,
-  selected,
-  onSelect
-}: {
-  s: StudentView
-  selected: boolean
-  onSelect: (id: string) => void
-}): React.JSX.Element {
-  return (
-    <tr
-      onClick={() => onSelect(s.id)}
-      className={cn(
-        'cursor-pointer border-t border-line hover:bg-surface-muted',
-        selected && 'bg-brand-soft'
-      )}
-    >
-      <td className="px-4 py-2.5">
-        {/* Its click reaches the row's handler. */}
-        <button className="text-left font-semibold" data-student-id={s.id}>
-          {s.lastName}, {s.preferredName || s.firstName}
-        </button>
-        {s.nameCheck.length > 0 && (
-          <SpellCheck size={14} className="ml-1.5 inline text-warn" aria-label="Name to check" />
-        )}
-        {s.notInImportSince && s.active && (
-          <UserX size={14} className="ml-1.5 inline text-accent" aria-label="Possible leaver" />
-        )}
-        {s.excludedReason && (
-          <Ban
-            size={14}
-            className="ml-1.5 inline text-ink-muted"
-            aria-label="Never gets a locker"
-          />
-        )}
-      </td>
-      <td className="px-4 py-2.5 tabular-nums">{s.yearLevel ?? ''}</td>
-      <td className="px-4 py-2.5">{s.groupDisplay ?? ''}</td>
-      <td className="px-4 py-2.5 tabular-nums">
-        {s.locker?.number ?? <span className="text-ink-muted">none</span>}
-      </td>
-      <td className="px-4 py-2.5 font-mono text-xs text-ink-muted">{s.externalId}</td>
-    </tr>
-  )
-})
+/** The columns of the Students table. The name is the button that opens the student. */
+function studentColumns(terms: Terminology): Column<StudentView>[] {
+  return [
+    {
+      key: 'name',
+      header: 'Name',
+      className: 'font-semibold',
+      cell: (s) => `${s.lastName}, ${s.preferredName || s.firstName}`,
+      beside: (s) => (
+        <>
+          {s.nameCheck.length > 0 && (
+            <SpellCheck size={14} className="ml-1.5 inline text-warn" aria-label="Name to check" />
+          )}
+          {s.notInImportSince && s.active && (
+            <UserX size={14} className="ml-1.5 inline text-warn" aria-label="Possible leaver" />
+          )}
+          {s.excludedReason && (
+            <Ban
+              size={14}
+              className="ml-1.5 inline text-ink-muted"
+              aria-label="Never gets a locker"
+            />
+          )}
+        </>
+      )
+    },
+    {
+      key: 'year',
+      header: terms.yearLevel.one,
+      className: 'tabular-nums',
+      cell: (s) => s.yearLevel ?? ''
+    },
+    { key: 'group', header: terms.group.one, cell: (s) => s.groupDisplay ?? '' },
+    {
+      key: 'locker',
+      header: terms.locker.one,
+      className: 'tabular-nums',
+      cell: (s) => s.locker?.number ?? <span className="text-ink-muted">none</span>
+    },
+    {
+      key: 'id',
+      header: terms.studentId.one,
+      className: 'font-mono text-xs text-ink-muted',
+      cell: (s) => s.externalId
+    }
+  ]
+}
+
+const studentKey = (s: StudentView): string => s.id
 
 export function StudentsScreen({
   onImport,
@@ -774,6 +792,14 @@ export function StudentsScreen({
     ...(query.trim() ? { search: query } : {})
   })
 
+  const columns = useMemo(() => studentColumns(terms), [terms])
+  const nobody = noStudents({
+    filter,
+    searching: query.trim() !== '',
+    enrolled: counts?.current,
+    terms
+  })
+
   const filters: {
     id: StudentFilter
     label: string
@@ -793,9 +819,10 @@ export function StudentsScreen({
   ]
 
   return (
-    <div className="w-full space-y-6 px-6 py-8">
+    // Kept tight above the table, so 12 or more students show at 1200 by 768.
+    <div className="w-full space-y-4 px-6 py-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+        <div className="min-w-[16rem] flex-1">
           <h1 className="text-3xl font-semibold">Students</h1>
           <p className="mt-1 text-ink-muted">
             From your student system. Names, {terms.group.many.toLowerCase()} and year levels update
@@ -807,23 +834,21 @@ export function StudentsScreen({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
-            size="lg"
             variant="secondary"
             disabled={!canEdit}
             aria-describedby={whyId}
             onClick={() => setAdding(true)}
             data-testid="add-student-open"
           >
-            <UserPlus size={20} aria-hidden /> Add a student…
+            <UserPlus size={18} aria-hidden /> Add a student…
           </Button>
           <Button
-            size="lg"
             disabled={!canEdit}
             aria-describedby={whyId}
             onClick={onImport}
             data-testid="start-import"
           >
-            <FileInput size={20} aria-hidden /> Import students
+            <FileInput size={18} aria-hidden /> Import students
           </Button>
         </div>
       </header>
@@ -852,7 +877,7 @@ export function StudentsScreen({
               tabIndex={filter === f.id ? 0 : -1}
               onClick={() => setFilter(f.id)}
               className={cn(
-                'flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold',
+                'flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-semibold',
                 filter === f.id
                   ? 'bg-surface text-ink shadow-[var(--shadow-card)]'
                   : 'text-ink-muted hover:text-ink'
@@ -861,9 +886,9 @@ export function StudentsScreen({
               {f.label}
               <span
                 className={cn(
-                  'rounded-full px-2 py-0.5 text-xs tabular-nums',
+                  'rounded-full px-1.5 py-0.5 text-xs tabular-nums',
                   (f.id === 'possible_leavers' || f.id === 'name_check') && (f.count ?? 0) > 0
-                    ? 'bg-accent text-white dark:text-on-brand'
+                    ? 'bg-warn-soft text-warn'
                     : 'bg-black/5'
                 )}
               >
@@ -872,7 +897,7 @@ export function StudentsScreen({
             </button>
           ))}
         </div>
-        <label className="relative ml-auto">
+        <label className="relative ml-auto min-w-[14rem] max-w-72 flex-1">
           <span className="sr-only">Search students</span>
           <Search
             size={17}
@@ -884,56 +909,49 @@ export function StudentsScreen({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={`Name, ${terms.studentId.one} or ${terms.locker.one.toLowerCase()}`}
-            className="h-11 w-72 rounded-xl border border-line-strong bg-surface pl-9 pr-3"
+            className="h-10 w-full rounded-(--radius-control) border border-line-strong bg-surface pl-9 pr-3"
           />
         </label>
       </div>
 
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        <div className="card min-w-0 flex-1 overflow-hidden">
+        {/* Clip, not hidden: hidden would stop the table's header staying put. */}
+        <div className="card min-w-0 flex-1 overflow-clip">
           {filter === 'possible_leavers' && (
             <MarkAllLeft listed={possibleLeavers(students ?? [])} searching={query.trim() !== ''} />
           )}
-          {students && students.length === 0 ? (
-            <div className="p-10 text-center">
-              <p className="text-lg font-semibold">
-                {counts && counts.current === 0 && filter === 'current'
-                  ? 'No students yet'
-                  : 'Nobody here'}
-              </p>
-              {counts && counts.current === 0 && filter === 'current' && (
-                <>
-                  <p className="mt-1 text-ink-muted">
-                    Import an export from your student system, such as Compass.
-                  </p>
-                  <Button
-                    className="mt-4"
-                    disabled={!canEdit}
-                    aria-describedby={whyId}
-                    onClick={onImport}
-                  >
-                    Import students
-                  </Button>
-                </>
-              )}
-            </div>
+          {students ? (
+            <DataTable
+              label="Students"
+              columns={columns}
+              rows={students}
+              rowKey={studentKey}
+              selectedKey={selectedId}
+              onSelect={select}
+              idAttribute="data-student-id"
+              empty={
+                <EmptyState
+                  icon={query.trim() ? Search : Users}
+                  title={nobody.title}
+                  action={
+                    nobody.first && (
+                      <Button
+                        variant="secondary"
+                        disabled={!canEdit}
+                        aria-describedby={whyId}
+                        onClick={onImport}
+                      >
+                        Import students
+                      </Button>
+                    )
+                  }
+                >
+                  {nobody.body}
+                </EmptyState>
+              }
+            />
           ) : (
-            <table className="w-full text-sm">
-              <thead className="bg-surface-muted text-left text-ink-muted">
-                <tr>
-                  <th className="px-4 py-2.5 font-semibold">Name</th>
-                  <th className="px-4 py-2.5 font-semibold">{terms.yearLevel.one}</th>
-                  <th className="px-4 py-2.5 font-semibold">{terms.group.one}</th>
-                  <th className="px-4 py-2.5 font-semibold">{terms.locker.one}</th>
-                  <th className="px-4 py-2.5 font-semibold">{terms.studentId.one}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {students?.map((s) => (
-                  <StudentRow key={s.id} s={s} selected={s.id === selectedId} onSelect={select} />
-                ))}
-              </tbody>
-            </table>
+            <Skeleton lines={8} className="p-5" />
           )}
         </div>
         {selectedId && (

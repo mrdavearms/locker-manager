@@ -248,11 +248,16 @@ export const rpcParams = {
   'codes.issue': z.object({ lockerId: id }),
   'codes.setFixed': z.object({
     lockerId: id,
+    /** The lock the person was shown. The window always sends it, so a change is refused
+     *  when that lock has since been replaced, here or in another version of the file. */
+    lockId: id.optional(),
     code: z.string().trim().min(1).max(20),
     serial: z.string().max(60).nullable()
   }),
   'locks.replace': z.object({
     lockerId: id,
+    /** As for codes.setFixed. */
+    lockId: id.optional(),
     old: z.enum(OLD_LOCK_OUTCOMES),
     lock: LockDefaultsSchema.refine((l) => l.type !== 'none', 'Choose the kind of the new lock.'),
     /** Only for a fixed-code padlock; null when its code is recorded later. */

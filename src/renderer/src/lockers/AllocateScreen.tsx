@@ -9,16 +9,19 @@ import {
   type RuleOrder
 } from '@shared/allocation'
 import { LOCK_TYPE_INFO } from '@shared/locks'
+import { BankScroller } from '@renderer/components/BankScroller'
 import { Banner } from '@renderer/components/Banner'
 import { Button } from '@renderer/components/Button'
 import { Checkbox } from '@renderer/components/Choice'
 import { Field, SectionCard, Select, TextInput } from '@renderer/components/Field'
+import { Skeleton } from '@renderer/components/Skeleton'
 import { useAction, useCanEdit, useTerms } from '@renderer/lib/appContext'
 import type { Screen } from '@renderer/components/NavRail'
 import { cn } from '@renderer/lib/cn'
 import { leaversWithoutLocker } from '@renderer/lib/leavers'
 import { listText, parseList } from '@renderer/lib/list'
 import { plural } from '@renderer/lib/format'
+import { LOCKER_STATES, lockerState } from '@renderer/lib/lockerState'
 import { call, useRpc } from '@renderer/lib/rpc'
 
 // SPEC.md 4.4: rules, a draft to check and rearrange, then commit.
@@ -304,9 +307,7 @@ function PlanEditor({
             />
           </Field>
           <label className="flex items-center gap-3 self-end pb-2 text-sm">
-            <input
-              type="checkbox"
-              className="size-4"
+            <Checkbox
               checked={plan.accessibleFirst}
               onChange={(e) => onChange({ ...plan, accessibleFirst: e.target.checked })}
             />
@@ -375,7 +376,7 @@ function DraftPreview({
                 <p className="mb-2 text-sm font-semibold">
                   {a.name} · {b.name}
                 </p>
-                <div className="overflow-x-auto">
+                <BankScroller className="p-1">
                   <div
                     className="grid w-max gap-1"
                     style={{ gridTemplateColumns: `repeat(${b.columns ?? 1}, 4.4rem)` }}
@@ -385,45 +386,56 @@ function DraftPreview({
                       const s = ids[0] ? view.students[ids[0]] : undefined
                       const existing = l.holders[0]
                       const blocked = l.status !== 'in_service'
+                      const state = lockerState(l)
                       return (
                         <button
                           key={l.id}
                           disabled={blocked || (!!existing && !s)}
                           onClick={() => click(l.id)}
+                          aria-pressed={picked === l.id}
                           style={{
                             gridRow: l.row ?? undefined,
                             gridColumn: l.column ?? undefined,
                             background: s ? groupColour(s.group) : undefined
                           }}
                           className={cn(
-                            'flex h-16 flex-col items-center justify-center rounded-md border px-1 text-center text-[0.68rem] leading-tight text-ink',
+                            'relative flex h-16 flex-col items-center justify-center overflow-hidden rounded-(--radius-control) border px-1.5 text-center text-caption leading-tight text-ink',
                             s
                               ? 'border-line-strong'
-                              : existing
-                                ? 'border-line bg-surface-muted text-ink-muted'
-                                : blocked
-                                  ? 'border-bad/30 bg-bad-soft'
+                              : blocked
+                                ? cn('border-line', LOCKER_STATES[state].fill)
+                                : existing
+                                  ? 'border-line bg-surface-muted text-ink-muted'
                                   : 'border-dashed border-line-strong bg-surface text-ink-muted',
                             picked === l.id && 'ring-3 ring-accent'
                           )}
-                          aria-label={`${terms.locker.one} ${l.number}: ${s ? s.name : existing ? existing.name : 'spare'}`}
+                          aria-label={`${terms.locker.one} ${l.number}: ${s ? s.name : existing ? existing.name : LOCKER_STATES[state].key.toLowerCase()}`}
                         >
-                          <span className="stencil text-base leading-none">{l.number}</span>
-                          <span className="mt-0.5 w-full truncate">
-                            {s
-                              ? s.name.split(' ')[0]
-                              : existing
-                                ? existing.name.split(' ')[0]
-                                : blocked
-                                  ? 'out'
-                                  : 'spare'}
+                          {!s && state !== 'spare' && (
+                            <span
+                              aria-hidden
+                              className={cn(
+                                'absolute inset-y-0 left-0 w-1',
+                                LOCKER_STATES[state].stripe
+                              )}
+                            />
+                          )}
+                          <span className="font-display text-base leading-none font-bold">
+                            {l.number}
                           </span>
-                          {s && <span>{s.groupDisplay}</span>}
+                          {(s ?? existing) && (
+                            <span className="mt-0.5 w-full truncate">
+                              {(s ?? existing)!.name.split(' ')[0]}
+                            </span>
+                          )}
+                          <span className="w-full truncate">
+                            {s ? s.groupDisplay : LOCKER_STATES[state].word}
+                          </span>
                         </button>
                       )
                     })}
                   </div>
-                </div>
+                </BankScroller>
               </div>
             )
           })
@@ -454,7 +466,7 @@ export function AllocateScreen({
   const [result, setResult] = useState<{ assigned: number; codes: number } | null>(null)
   const p = plan ?? saved
 
-  if (!p) return <div className="px-6 py-8">Loading…</div>
+  if (!p) return <Skeleton lines={8} className="px-6 py-8" />
   const excluded = view?.draft.skipped.filter((s) => s.reason === 'excluded').length ?? 0
   const leavers = leaversWithoutLocker(flagged ?? [])
   const leftOut = view?.draft.skipped.filter((s) => s.reason === 'possible_leaver').length ?? 0
@@ -484,7 +496,7 @@ export function AllocateScreen({
             <Button size="lg" onClick={() => onNavigate('print')}>
               Print labels
             </Button>
-            <Button size="lg" onClick={() => onNavigate('letters')}>
+            <Button size="lg" variant="secondary" onClick={() => onNavigate('letters')}>
               Print letters
             </Button>
             <Button size="lg" variant="secondary" onClick={onDone}>
@@ -537,6 +549,7 @@ export function AllocateScreen({
       <div className="flex flex-wrap justify-end gap-2">
         <Button
           size="lg"
+          variant={view ? 'secondary' : 'primary'}
           data-testid="make-draft"
           onClick={() =>
             void act(async () => {
@@ -606,12 +619,7 @@ export function AllocateScreen({
           <div className="card flex flex-wrap items-center justify-between gap-4 p-5">
             {anyTakesCode ? (
               <label className="flex items-center gap-3 text-sm">
-                <input
-                  type="checkbox"
-                  className="size-4"
-                  checked={issueCodes}
-                  onChange={(e) => setIssueCodes(e.target.checked)}
-                />
+                <Checkbox checked={issueCodes} onChange={(e) => setIssueCodes(e.target.checked)} />
                 Issue a code to each {terms.locker.one.toLowerCase()} now (from this year’s code set
                 when there is one)
               </label>
@@ -623,7 +631,6 @@ export function AllocateScreen({
                 <Shuffle size={16} aria-hidden /> Back to the draft as made
               </Button>
               <Button
-                variant="accent"
                 size="lg"
                 disabled={!canEdit || assignments.length === 0}
                 data-testid="commit-allocation"

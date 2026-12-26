@@ -214,9 +214,8 @@
   *,
   *::before,
   *::after {
-    animation-duration: 1ms !important;
-    animation-delay: 0ms !important;
     /* Off, not shortened: see tests/renderer/reducedMotion.test.ts. */
+    animation: none !important;
     transition: none !important;
   }
 }

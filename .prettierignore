@@ -11,3 +11,5 @@ package-lock.json
 tests/golden
 tests/fixtures
 *.md
+# Other checkouts of this repository, made by helpers while they work.
+.claude/worktrees

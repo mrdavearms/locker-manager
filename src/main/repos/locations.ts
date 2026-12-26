@@ -366,6 +366,8 @@ type LockerRow = {
   status: LockerView['status']
   out_of_service_reason: string | null
   notes: string | null
+  lock_id: string | null
+  serial_number: string | null
   lock_type: LockType | null
   code_status: string | null
 }
@@ -374,9 +376,9 @@ export function listLockers(db: LockerDb, filter: { bankId?: string } = {}): Loc
   const rows = db.all<LockerRow>(
     `SELECT l.id, l.number, l.bank_id, l.position_row, l.position_column, l.tier, l.capacity, l.accessible, l.status,
             l.out_of_service_reason, l.notes,
-            (SELECT k.type FROM lock k WHERE k.locker_id = l.id AND k.status IN ('in_use','spare') LIMIT 1) AS lock_type,
-            (SELECT k.code_status FROM lock k WHERE k.locker_id = l.id AND k.status IN ('in_use','spare') LIMIT 1) AS code_status
+            k.id AS lock_id, k.serial_number, k.type AS lock_type, k.code_status
        FROM locker l
+       LEFT JOIN lock k ON k.id = (SELECT id FROM lock WHERE locker_id = l.id AND status IN ('in_use','spare') LIMIT 1)
       WHERE l.archived_at IS NULL ${filter.bankId ? 'AND l.bank_id = $b' : ''}
       ORDER BY l.sort_key`,
     filter.bankId ? { $b: filter.bankId } : undefined
@@ -414,6 +416,8 @@ export function listLockers(db: LockerDb, filter: { bankId?: string } = {}): Loc
     status: r.status,
     outOfServiceReason: r.out_of_service_reason,
     notes: r.notes,
+    lockId: r.lock_id,
+    lockSerial: r.serial_number,
     lockType: r.lock_type,
     codeStatus: r.code_status,
     holders: byLocker.get(r.id) ?? []

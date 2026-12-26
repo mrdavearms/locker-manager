@@ -77,6 +77,8 @@ function ratio(a: string, b: string): number {
 const PAGE = ['canvas', 'surface', 'surface-muted']
 const TINTS = ['brand-soft', 'accent-soft', 'good-soft', 'warn-soft', 'bad-soft']
 
+const LOCKER_STATES = ['spare', 'held', 'reserved', 'out']
+
 type Pair = [string, string]
 const on = (fg: string, grounds: string[]): Pair[] => grounds.map((bg) => [fg, bg])
 
@@ -91,15 +93,34 @@ const TEXT: Pair[] = [
   ...on('panel', ['on-panel']),
   ...on('good', ['surface', 'good-soft']),
   ...on('warn', [...PAGE, 'warn-soft']),
-  ...on('bad', [...PAGE, 'bad-soft'])
+  ...on('bad', [...PAGE, 'bad-soft']),
+  // Locker tiles and the key.
+  ...on(
+    'ink',
+    LOCKER_STATES.map((s) => `locker-${s}`)
+  ),
+  ...on(
+    'ink-muted',
+    LOCKER_STATES.map((s) => `locker-${s}`)
+  ),
+  // The second line of a chosen row.
+  ...on('ink-muted', ['selected'])
 ]
 
 /** White text in light mode, the dark "on brand" ink in dark mode. */
 const FILLED = ['accent', 'good', 'bad']
 
 /** Edges of inputs, selects, secondary buttons and unfilled tiles. */
-const EDGES: Pair[] = on('line-strong', PAGE)
-const FOCUS: Pair[] = on('accent', [...PAGE, 'brand-soft'])
+const EDGES: Pair[] = [
+  ...on('line-strong', PAGE),
+  // The stripe that marks a locker's state, beside its fill.
+  ...LOCKER_STATES.map((s): Pair => [`locker-${s}-edge`, `locker-${s}`])
+]
+const FOCUS: Pair[] = [
+  ...on('accent', [...PAGE, 'brand-soft']),
+  // A chosen row, and a tile in each state.
+  ...on('accent', ['selected', ...LOCKER_STATES.map((s) => `locker-${s}`)])
+]
 
 function failures(theme: Record<string, string>, pairs: Pair[], least: number): string[] {
   return pairs.flatMap(([fg, bg]) => {

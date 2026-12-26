@@ -5,6 +5,8 @@ export interface Column<Row> {
   key: string
   header: ReactNode
   cell: (row: Row) => ReactNode
+  /** Marks after the cell, outside the button in the first column and so not in its name. */
+  beside?: (row: Row) => ReactNode
   /** Extra classes for this column's cells, such as tabular-nums. */
   className?: string
 }
@@ -15,9 +17,17 @@ interface RowProps<Row> {
   columns: readonly Column<Row>[]
   selected: boolean
   onSelect: ((id: string) => void) | undefined
+  idAttribute: `data-${string}` | undefined
 }
 
-function RowInner<Row>({ row, id, columns, selected, onSelect }: RowProps<Row>): React.JSX.Element {
+function RowInner<Row>({
+  row,
+  id,
+  columns,
+  selected,
+  onSelect,
+  idAttribute
+}: RowProps<Row>): React.JSX.Element {
   return (
     <tr
       onClick={onSelect && (() => onSelect(id))}
@@ -28,15 +38,22 @@ function RowInner<Row>({ row, id, columns, selected, onSelect }: RowProps<Row>):
       )}
     >
       {columns.map((c, i) => (
-        <td key={c.key} className={cn('px-4 py-1.5', c.className)}>
+        <td key={c.key} className={cn('px-4 py-1', c.className)}>
           {i === 0 && onSelect ? (
-            // The keyboard's way in: its click reaches the row's handler.
-            <button type="button" aria-current={selected || undefined} className="text-left">
+            // The keyboard's way in: its click reaches the row's handler. The margin keeps
+            // it clear of the header when it scrolls into view.
+            <button
+              type="button"
+              aria-current={selected || undefined}
+              className="min-h-6 scroll-mt-12 text-left"
+              {...(idAttribute && { [idAttribute]: id })}
+            >
               {c.cell(row)}
             </button>
           ) : (
             c.cell(row)
           )}
+          {c.beside?.(row)}
         </td>
       ))}
     </tr>
@@ -57,6 +74,7 @@ export function DataTable<Row>({
   rowKey,
   selectedKey,
   onSelect,
+  idAttribute,
   empty,
   testId
 }: {
@@ -67,6 +85,8 @@ export function DataTable<Row>({
   rowKey: (row: Row) => string
   selectedKey?: string | null
   onSelect?: (key: string) => void
+  /** Puts the row's key on its button, such as data-student-id, so it can be found again. */
+  idAttribute?: `data-${string}`
   /** Shown in place of the table when there are no rows. */
   empty?: ReactNode
   testId?: string
@@ -94,6 +114,7 @@ export function DataTable<Row>({
               columns={columns}
               selected={id === selectedKey}
               onSelect={onSelect}
+              idAttribute={idAttribute}
             />
           )
         })}

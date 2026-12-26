@@ -311,7 +311,9 @@ describe('A replaced lock stays out of the way', () => {
     const labels = labelRecords(db, { mode: 'all' }, true)
     const r = replaceLock(db, ctx, l.id, { ...plain, lock: settable })
     expect(labelRecords(db, { mode: 'all' }, true)).toEqual(labels)
-    expect(JSON.stringify(labels)).not.toContain(oldCode)
+    // Everything a label prints. The two random IDs are left out: they can hold any digits.
+    const printed = labels.map((x) => ({ ...x, lockerId: null, qrId: null }))
+    expect(JSON.stringify(printed)).not.toContain(oldCode)
     const report = buildReport(db, { ...list, id: 'master', includeCodes: true })
     const lines = report.sections.flatMap((s) => s.rows).filter((x) => x.locker === l.number)
     expect(lines.map((x) => x.code)).toEqual([r.code])

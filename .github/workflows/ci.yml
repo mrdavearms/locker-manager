@@ -94,3 +94,30 @@ jobs:
             playwright-report
             test-results
           retention-days: 7
+
+  # Pictures of the main screens, for looking at a change without opening the app.
+  # SYNTHETIC demo data only. Pull requests only; nothing here is part of a release.
+  screens:
+    name: Screenshots to look at
+    if: github.event_name == 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Download Electron
+        run: node -e "require('electron')"
+      - run: npm run build
+      - run: npm run screens
+      - name: Keep the pictures for a week
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens
+          path: screens-out
+          retention-days: 7

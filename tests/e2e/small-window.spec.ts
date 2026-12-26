@@ -39,6 +39,24 @@ test('the bottom bar never covers the control that has the focus', async () => {
   await l.close()
 })
 
+test('Students shows 12 or more whole rows at 1200 by 768, and its headings stay put', async () => {
+  const l = await open(1200, 768)
+  const p = l.page
+  await p.getByTestId('nav-students').click()
+  await expect(p.getByRole('row').nth(60)).toBeAttached()
+  const whole = await p.evaluate<number>(`(() => {
+    const bar = document.querySelector('[data-testid="status-bar"]').getBoundingClientRect().top
+    return [...document.querySelectorAll('tbody tr')]
+      .filter((r) => r.getBoundingClientRect().bottom <= bar).length
+  })()`)
+  expect(whole).toBeGreaterThanOrEqual(12)
+  await p.evaluate('window.scrollTo(0, 1200)')
+  await expect
+    .poll(() => p.evaluate(`document.querySelector('th').getBoundingClientRect().top`))
+    .toBe(0)
+  await l.close()
+})
+
 test('the tour’s step dots are at least 24 by 24 pixels', async () => {
   const l = await open(1300, 900)
   const p = l.page

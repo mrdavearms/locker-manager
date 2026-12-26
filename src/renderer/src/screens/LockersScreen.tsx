@@ -1,11 +1,14 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { Accessibility, Ban, Hash, KeyRound, Lock, Users, X } from 'lucide-react'
+import { Accessibility, Ban, DoorClosed, Hash, KeyRound, Lock, Users, X } from 'lucide-react'
 import type { LockerView } from '@shared/locations'
 import { KeyPanel } from '@renderer/lockers/KeyPanel'
 import { LOCK_TYPE_INFO } from '@shared/locks'
+import { BankScroller } from '@renderer/components/BankScroller'
 import { Button } from '@renderer/components/Button'
+import { EmptyState } from '@renderer/components/EmptyState'
 import { Field, TextInput } from '@renderer/components/Field'
 import { Modal } from '@renderer/components/Modal'
+import { Skeleton } from '@renderer/components/Skeleton'
 import { WhyNot } from '@renderer/components/WhyNot'
 import {
   useAction,
@@ -25,6 +28,7 @@ import {
 } from '@renderer/lockers/LockerActions'
 import { cn } from '@renderer/lib/cn'
 import { useEscapeToClose, usePanelFocus } from '@renderer/lib/detailPanel'
+import { LOCKER_STATES, lockerCounts, lockerState } from '@renderer/lib/lockerState'
 import { gridStep } from '@renderer/lib/roving'
 
 const CODE_STATUS_TEXT: Record<string, string> = {
@@ -33,13 +37,6 @@ const CODE_STATUS_TEXT: Record<string, string> = {
   reset_no_code: 'Lock on 0 0 0 0, no code issued yet',
   needs_new_code: 'Needs a new code',
   awaiting_physical_reset: 'New code issued; lock still to be reset'
-}
-
-function tone(l: LockerView): string {
-  if (l.status === 'out_of_service') return 'bg-bad-soft border-bad/40 text-bad'
-  if (l.status === 'reserved') return 'bg-warn-soft border-warn/40 text-warn'
-  if (l.holders.length > 0) return 'bg-brand-soft border-brand/40 text-ink'
-  return 'bg-surface border-line-strong text-ink-muted'
 }
 
 /** Memoised: choosing a locker redraws two tiles, not every tile in the school. */
@@ -57,6 +54,7 @@ const LockerTile = memo(function LockerTile({
 }): React.JSX.Element {
   const terms = useTerms()
   const holder = l.holders[0]
+  const state = LOCKER_STATES[lockerState(l)]
   return (
     <button
       onClick={() => onSelect(l.id)}
@@ -67,26 +65,28 @@ const LockerTile = memo(function LockerTile({
       tabIndex={tabbable ? 0 : -1}
       data-locker-id={l.id}
       className={cn(
-        'relative flex h-[4.2rem] w-[4.6rem] flex-col items-center justify-center rounded-lg border text-center transition-transform hover:-translate-y-0.5 hover:shadow-[var(--shadow-card)]',
-        tone(l),
+        'relative flex h-[4.2rem] w-[4.6rem] flex-col items-center justify-center overflow-hidden rounded-(--radius-control) border border-line-strong pl-1 text-center text-caption leading-tight text-ink transition-transform hover:-translate-y-0.5 hover:shadow-[var(--shadow-card)]',
+        state.fill,
         selected && 'ring-3 ring-accent'
       )}
     >
-      <span className="stencil text-xl leading-none">{l.number}</span>
-      <span className="mt-0.5 max-w-full truncate px-1 text-[0.68rem] leading-tight">
-        {holder
-          ? holder.name.split(' ')[0]
-          : l.status === 'in_service'
-            ? 'spare'
-            : l.status === 'reserved'
-              ? 'reserved'
-              : 'out'}
-      </span>
+      <span aria-hidden className={cn('absolute inset-y-0 left-0 w-1', state.stripe)} />
+      {/* Not the stencil face: its 4 reads as "4." at this size. */}
+      <span className="font-display text-lg leading-none font-bold">{l.number}</span>
+      {holder && (
+        <span className="mt-0.5 max-w-full truncate px-1">{holder.name.split(' ')[0]}</span>
+      )}
+      <span className="mt-0.5 text-ink-muted">{state.word}</span>
       {l.accessible && (
         <Accessibility size={11} className="absolute right-1 top-1 opacity-70" aria-hidden />
       )}
       {l.status === 'out_of_service' && (
-        <Ban size={11} className="absolute left-1 top-1" data-testid="out-marker" aria-hidden />
+        <Ban
+          size={11}
+          className="absolute left-2 top-1 text-bad"
+          data-testid="out-marker"
+          aria-hidden
+        />
       )}
     </button>
   )
@@ -240,7 +240,7 @@ function LockerPanel({
           </div>
         )}
         {l.status !== 'in_service' && (
-          <div className="flex gap-3 text-bad">
+          <div className={cn('flex gap-3', l.status === 'reserved' ? 'text-warn' : 'text-bad')}>
             <dt className="shrink-0">
               <Ban size={18} aria-hidden />
               <span className="sr-only">Not in use</span>
@@ -265,7 +265,7 @@ function LockerPanel({
         <div className="mt-4">
           <Button
             size="sm"
-            variant={noCodeYet ? 'primary' : 'secondary'}
+            variant="secondary"
             disabled={!canEdit}
             aria-describedby={canEdit ? undefined : 'padlock-locked'}
             data-testid="record-padlock-open"
@@ -285,10 +285,12 @@ function LockerPanel({
           )}
         </div>
       )}
-      {dialog === 'padlock' && (
+      {dialog === 'padlock' && l.lockId && (
         <RecordPadlockDialog
           lockerId={l.id}
           lockerNumber={l.number}
+          lockId={l.lockId}
+          lockSerial={l.lockSerial}
           replacing={!noCodeYet}
           onClose={() => setDialog(null)}
         />
@@ -310,10 +312,11 @@ function LockerPanel({
           </WhyNot>
         </div>
       )}
-      {dialog === 'replace' && l.lockType && (
+      {dialog === 'replace' && l.lockId && l.lockType && (
         <ReplaceLockDialog
           lockerId={l.id}
           lockerNumber={l.number}
+          lockId={l.lockId}
           lockType={l.lockType}
           held={l.holders.length > 0}
           onClose={() => setDialog(null)}
@@ -383,6 +386,7 @@ function LockerPanel({
         ) : (
           <Button
             size="sm"
+            variant="secondary"
             disabled={!canEdit}
             aria-describedby={whyId}
             onClick={() =>
@@ -511,7 +515,6 @@ function LockerPanel({
               Cancel
             </Button>
             <Button
-              variant="accent"
               disabled={text.trim() === '' || reason.trim().length < 3}
               aria-describedby={
                 text.trim() === '' || reason.trim().length < 3 ? 'renum-why-not' : undefined
@@ -617,64 +620,71 @@ export function LockersScreen({
   }
   usePanelFocus(selected ? `${selected.id}:${chosen}` : null)
   useEscapeToClose(selected ? closePanel : null)
-  const total = lockers?.length ?? 0
-  const used = lockers?.filter((l) => l.holders.length > 0).length ?? 0
-  const out = lockers?.filter((l) => l.status !== 'in_service').length ?? 0
+  const { total, inUse, spare, notInService } = lockerCounts(lockers ?? [])
+  const empty = areas?.length === 0
 
   return (
-    <div className="w-full space-y-6 px-6 py-8">
+    <div className="w-full space-y-4 px-6 py-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+        <div className="min-w-[16rem] flex-1">
           <h1 className="text-3xl font-semibold">{terms.locker.many}</h1>
           <p className="mt-1 text-ink-muted">
-            {total} {terms.locker.many.toLowerCase()} · {used} in use · {total - used - out} spare ·{' '}
-            {out} out of service or reserved
+            {total} {terms.locker.many.toLowerCase()} · {inUse} in use · {spare} spare ·{' '}
+            {notInService} out of service or reserved
           </p>
-          <Button
-            className="mt-3"
-            disabled={!canEdit || total === 0}
-            aria-describedby={!canEdit || total === 0 ? 'allocate-why-not' : undefined}
-            onClick={onAllocate}
-            data-testid="open-allocate"
-          >
-            Allocate {terms.locker.many.toLowerCase()}…
-          </Button>
           <WhyNot id="allocate-why-not" className="mt-1">
             {!canEdit
               ? locked
               : total === 0 && `Add some ${terms.locker.many.toLowerCase()} first.`}
           </WhyNot>
         </div>
-        <div className="flex flex-wrap items-center gap-4 text-xs text-ink-muted" aria-label="Key">
-          <span className="flex items-center gap-1.5">
-            <span className="size-3 rounded border border-brand/40 bg-brand-soft" /> In use
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="size-3 rounded border border-line-strong bg-surface" /> Spare
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="size-3 rounded border border-warn/40 bg-warn-soft" /> Reserved
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="size-3 rounded border border-bad/40 bg-bad-soft" />
-            <Ban size={12} aria-hidden /> Out of service
-          </span>
-        </div>
+        <Button
+          variant={empty ? 'secondary' : 'primary'}
+          disabled={!canEdit || total === 0}
+          aria-describedby={!canEdit || total === 0 ? 'allocate-why-not' : undefined}
+          onClick={onAllocate}
+          data-testid="open-allocate"
+        >
+          Allocate {terms.locker.many.toLowerCase()}…
+        </Button>
       </header>
+
+      {total > 0 && (
+        <ul
+          aria-label="Key"
+          className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm"
+          data-testid="locker-key"
+        >
+          {Object.entries(LOCKER_STATES).map(([id, s]) => (
+            <li key={id} className="flex items-center gap-2">
+              <span
+                aria-hidden
+                className={cn(
+                  'relative size-5 overflow-hidden rounded-(--radius-chip) border border-line-strong',
+                  s.fill
+                )}
+              >
+                <span className={cn('absolute inset-y-0 left-0 w-1', s.stripe)} />
+              </span>
+              {s.key}
+            </li>
+          ))}
+        </ul>
+      )}
 
       <ResetList collapsed onPrint={onPrintResets} />
 
-      {areas?.length === 0 && (
-        <div className="card p-8 text-center">
-          <p className="text-lg font-semibold">No {terms.locker.many.toLowerCase()} yet</p>
-          <p className="mt-1 text-ink-muted">
-            Add your {terms.area.many.toLowerCase()}, {terms.bank.many.toLowerCase()} and{' '}
-            {terms.locker.many.toLowerCase()} in the set-up.
-          </p>
-          <Button className="mt-4" onClick={onSetUp}>
-            Set up {terms.locker.many.toLowerCase()}
-          </Button>
-        </div>
+      {!areas && <Skeleton lines={6} className="card p-5" />}
+      {empty && (
+        <EmptyState
+          icon={DoorClosed}
+          title={`No ${terms.locker.many.toLowerCase()} yet`}
+          action={<Button onClick={onSetUp}>Set up {terms.locker.many.toLowerCase()}</Button>}
+          className="card"
+        >
+          Add your {terms.area.many.toLowerCase()}, {terms.bank.many.toLowerCase()} and{' '}
+          {terms.locker.many.toLowerCase()} in the set-up.
+        </EmptyState>
       )}
 
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
@@ -691,7 +701,7 @@ export function LockersScreen({
                     <p id={`bank-${b.id}`} className="border-b border-line px-5 py-3 font-semibold">
                       {b.name} <span className="font-normal text-ink-muted">· {list.length}</span>
                     </p>
-                    <div className="overflow-x-auto p-4">
+                    <BankScroller className="p-4">
                       <BankGrid
                         list={list}
                         columns={b.columns ?? 1}
@@ -699,7 +709,7 @@ export function LockersScreen({
                         selectedId={selectedId}
                         onSelect={select}
                       />
-                    </div>
+                    </BankScroller>
                   </div>
                 )
               })}
