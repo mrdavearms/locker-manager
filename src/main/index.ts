@@ -5,6 +5,7 @@ import log from 'electron-log/main'
 import { brand } from '@shared/brand'
 import {
   closeWarningShown,
+  closingForUpdate,
   fileServiceReady,
   fileSession,
   initFileService,
@@ -15,6 +16,7 @@ import {
   registerFileHandlers,
   saveAndCloseForUpdate
 } from './fileService'
+import { quitGuard } from './quitGuard'
 import { GPU_OFF_MARKER, noteStartAttempt, noteStarted, showRecovery } from './recovery'
 import { openLockerLink } from './links'
 import { registerIpcHandlers } from './ipc/handlers'
@@ -363,29 +365,27 @@ if (process.argv.includes(SELF_TEST_FLAG)) {
 
   // Never quit with unsaved changes or a held lock (SPEC.md 6.2, 9.3). If the changes
   // cannot be saved the person chooses; any message about them is read before quitting.
-  let closedForQuit = false
-  let askingToQuit = false
-  app.on('before-quit', (event) => {
-    if (closedForQuit || !fileServiceReady() || !fileSession().isOpen) {
-      quitting = true
-      return
-    }
-    event.preventDefault()
-    if (askingToQuit) return
-    askingToQuit = true
-    void readyToClose()
-      .then(async (ok) => {
-        if (!ok) return
+  // This computer's settings get up to 2 seconds to be written (quitGuard.ts).
+  const SETTINGS_WAIT_MS = 2000
+  app.on(
+    'before-quit',
+    quitGuard({
+      ready: fileServiceReady,
+      fileOpen: () => fileSession().isOpen,
+      settingsWriting: () => preferences().writing,
+      forUpdate: closingForUpdate,
+      readyToClose: () => readyToClose(),
+      closeFile: async () => {
         await fileSession()
           .close()
           .catch((error: unknown) => log.error('close on quit failed', error))
         await closeWarningShown()
-        closedForQuit = true
+      },
+      flushSettings: () => preferences().flush(SETTINGS_WAIT_MS),
+      quit: () => app.quit(),
+      onQuitting: () => {
         quitting = true
-        app.quit()
-      })
-      .finally(() => {
-        askingToQuit = false
-      })
-  })
+      }
+    })
+  )
 }

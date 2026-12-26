@@ -77,7 +77,10 @@ let recordedRecent = ''
 
 function broadcast(state: FileState): void {
   noteOpenFile(state.status === 'open' ? state.path : null)
-  if (state.status === 'open') noteFileOpened()
+  if (state.status === 'open') {
+    noteFileOpened()
+    closedForUpdate = false
+  }
   // Keep the recent-files list showing the school's current name.
   if (state.status === 'open' && !state.summary.demo && !state.summary.practice) {
     const key = `${state.path}|${state.summary.schoolName}`
@@ -182,10 +185,20 @@ export async function readyToClose(win?: BrowserWindow): Promise<boolean> {
  * the changes could not be saved, so the update does not start.
  */
 export async function saveAndCloseForUpdate(): Promise<boolean> {
-  if (!fileServiceReady() || !session.isOpen) return true
+  if (!fileServiceReady() || !session.isOpen) {
+    closedForUpdate = true
+    return true
+  }
   await session.flush(session.saveWaitMs).catch(() => undefined)
   if (session.hasUnsavedChanges) return false
-  return (await session.close()) === null
+  closedForUpdate = (await session.close()) === null
+  return closedForUpdate
+}
+
+let closedForUpdate = false
+/** The file was closed so that an update can install: the quit that follows must not wait. */
+export function closingForUpdate(): boolean {
+  return closedForUpdate
 }
 
 export function preferences(): Preferences {

@@ -239,7 +239,7 @@ export function existingLockerNumbers(db: LockerDb): string[] {
     .map((r) => String(r.number))
 }
 
-function initialCodeStatus(type: LockType): string {
+export function initialCodeStatus(type: LockType): string {
   return LOCK_TYPE_INFO[type].hasCode ? 'reset_no_code' : 'not_applicable'
 }
 
@@ -532,8 +532,10 @@ export function archiveLocker(db: LockerDb, ctx: OperatorContext, id: string): v
     $at: at,
     $by: ctx.operator
   })
+  // Not the locks it had before: a lost or broken lock never becomes a spare.
   db.run(
-    "UPDATE lock SET locker_id = NULL, status = 'spare', updated_at = $at, updated_by = $by WHERE locker_id = $id",
+    `UPDATE lock SET locker_id = NULL, status = 'spare', updated_at = $at, updated_by = $by
+      WHERE locker_id = $id AND status IN ('in_use','spare')`,
     { $id: id, $at: at, $by: ctx.operator }
   )
 }

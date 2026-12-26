@@ -390,6 +390,8 @@ To give a student a different locker, use **Move** instead.
 3. To change a whole bank, click **Change the lock for this bank**, choose the kind of lock,
    and click **Apply to N lockers**. Any codes those locks had are cleared, because they no longer apply.
 
+To change the lock on one locker, use **Replace this lock…** in the locker's panel.
+
 ## Get an export from Compass
 
 1. In Compass, open the student export your school uses for year levels (for example
@@ -405,7 +407,8 @@ with a student ID, first name and last name.
 2. Click **Choose files…** and pick your export files (you can pick several), or drag them in.
    You can also copy rows from Excel and paste them into the box on the right.
    Up to 20,000 rows are read from each file. If a file has more, a yellow bar says so and
-   possible leavers are not listed for that import: split the list into smaller files.
+   possible leavers are not listed for that import: split the list into smaller files. If the
+   list is not that long, save it as CSV in Excel and import the CSV file.
 3. Click **Read the files**.
 4. **Columns**: the app recognises Compass and most other systems and matches the columns.
    Check the highlighted row is the heading row; if not, click the right row. If a file holds
@@ -447,6 +450,14 @@ two-word surnames.
 2. Click a student and check with the office.
 3. Click **Still enrolled** or **Has left**.
 
+**Many leavers at once**, for example at the start of the year: click **Still enrolled** for
+anyone who is staying, then click **Mark all as left…** above the list. The app says how many
+students and lockers that covers, and asks before it does anything. Their lockers are freed, and
+the locks go on **Locks to reset**. If you have searched, only the students your search found are
+marked. **Undo** puts everyone back straight away.
+
+Possible leavers are left out when you allocate lockers, unless you choose to include them.
+
 ## Students who never get a locker
 
 1. Click **Students** and scroll to **Who never gets a locker**.
@@ -480,6 +491,8 @@ Do this after importing students.
 3. **Usual order**: the usual choice is **Homeroom, then surname**, with **HUB** placed last.
    Every line uses it unless you give that line its own order (see below).
 4. Click **Make a draft**. Check the summary: if any students did not fit, they are listed.
+   Possible leavers are left out, and the screen says how many. Tick **Include possible
+   leavers** if you want them to have lockers too, then make the draft again.
 5. Look at the draft. To change two students' places, click one locker, then the other.
 6. If any locker in the draft takes a code, leave **Issue a code to each locker now** ticked.
    (Locks with no code, such as keyed locks, never show this.) Click **Give out … lockers**.
@@ -553,6 +566,7 @@ shown for each group, and which groups are **Placed last** when lockers are give
 2. Click **Confirm they have left**.
 
 Their locker becomes a spare. Because they know its code, the lock goes on **Locks to reset**.
+A student with no locker can be marked as left the same way, or with **Has left…** in their panel.
 
 ## Move or swap students
 
@@ -569,6 +583,47 @@ Marking a locker **Out of service** while a student holds it offers to move the 
 - **Forgotten**: find the student and click **Show code**.
 - **Someone else knows it**: find the student, click **New code…**, and say why. The lock goes
   on **Locks to reset**.
+
+**Fixed-code padlocks.** A fixed-code padlock's code comes with it and cannot change, so a
+new code means a new padlock.
+
+1. Put the new padlock on the locker.
+2. Find the student and click **New code…**. On the Lockers screen, click the locker and
+   then **Record a new padlock…**.
+3. Type the code and, if you like, the serial from the padlock's tag. Click **Record the new
+   padlock**. If you leave the serial blank, the old padlock's serial is not kept.
+
+If the old padlock was lost or cut off, or the new lock is a different kind, use **Replace
+this lock…** instead, so the file says what happened to the old one.
+
+A locker whose fixed padlock has no code yet shows **Record its code…** on the Lockers
+screen. The old padlock's code stays in the history. Typing a code in is not counted as
+showing it, but if your school uses a PIN, you need it to record a padlock. Like every
+change, this needs the computer that is editing the file.
+
+## Replace this lock
+
+When one locker's lock is lost, cut off or swapped for another:
+
+1. Click **Lockers** on the left, click the locker, then click **Replace this lock…**. The
+   same button is in the student's panel.
+2. Choose what happened to the old lock, and the kind of new lock. Type its serial if you
+   like.
+3. Click **Replace the lock**.
+
+What happens next depends on the new lock:
+
+- **A lock whose code can be set**: set it to 0 0 0 0 before you put it on. If a student has
+  the locker, the app issues a new code and shows it, and their letter is ready to print
+  again. If not, the lock gets a code when someone is given the locker.
+- **A fixed-code padlock**: type the code from its tag, or leave it blank and click **Record
+  its code…** later. If your school uses a PIN, you need it to type a code in.
+- **A keyed lock**: it starts with no key number and no keys out. Add them in the locker's
+  panel.
+
+The old lock and its code stay in the history, but the old code is never printed, and the
+new lock on that locker is not given the same code. The old lock also leaves **Locks to
+reset** and the **Key register**. Replaced the wrong one? Click **Undo**.
 
 ## Locks to reset
 
@@ -785,6 +840,8 @@ CONFIDENTIAL and every code is recorded.
 click **Make a new file from it…**. Choose the workbook, then where to save the new file.
 The workbook is never changed. If the export had no codes, every lock is marked as needing a
 new code, and the new file has no PIN: set one again in **Settings**, **Privacy**.
+**Hide codes after** also goes back to 30 seconds in the new file, because an export without
+codes leaves out all the privacy settings.
 
 ## Start next year
 
@@ -807,7 +864,8 @@ between steps.
    on a student's code go on **Locks to reset**.
 5. **Move students up (optional)**: most schools skip this and import instead. If your
    school keeps the same students, choose the last year level and click **Move everyone up**.
-6. **Import next year's students**: the usual import.
+6. **Import next year's students**: the usual import. Then go to **Students**, **Possible
+   leavers**, and use **Mark all as left…** for those who have gone.
 7. **Codes for next year**: click **Make the code set** if there is not one already.
 8. **Give out lockers**: the usual allocation.
 9. **Print labels and letters**.

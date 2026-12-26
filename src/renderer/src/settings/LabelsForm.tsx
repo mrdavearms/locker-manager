@@ -16,6 +16,7 @@ import { Button } from '@renderer/components/Button'
 import { Field, SectionCard, Select, TextInput } from '@renderer/components/Field'
 import { useAction, useCanEdit, useTerms } from '@renderer/lib/appContext'
 import { cn } from '@renderer/lib/cn'
+import { grabBox } from '@renderer/lib/grabBox'
 import { call, useRpc } from '@renderer/lib/rpc'
 import { LabelZoom } from '@renderer/print/SheetPreview'
 
@@ -436,68 +437,74 @@ function DesignerCard({
                 bottom: t.safeMargin * PX_PER_MM
               }}
             />
-            {t.elements.map((e) => (
-              <div
-                key={e.id}
-                role="button"
-                tabIndex={0}
-                aria-label={`${ELEMENT_LABELS[e.type]}: drag to move`}
-                onPointerDown={(ev) => {
-                  if (!canEdit) return
-                  setSelected(e.id)
-                  drag.current = {
-                    id: e.id,
-                    kind: 'move',
-                    startX: ev.clientX,
-                    startY: ev.clientY,
-                    orig: e
-                  }
-                }}
-                onKeyDown={(ev) => {
-                  const d = ev.shiftKey ? 1 : 0.5
-                  const moves: Record<string, Partial<LabelElement>> = {
-                    ArrowLeft: { x: e.x - d },
-                    ArrowRight: { x: e.x + d },
-                    ArrowUp: { y: e.y - d },
-                    ArrowDown: { y: e.y + d }
-                  }
-                  const m = moves[ev.key]
-                  if (m && canEdit) {
-                    ev.preventDefault()
-                    setEl(e.id, m)
-                  }
-                }}
-                className={cn(
-                  'absolute cursor-move rounded-sm border',
-                  selected === e.id
-                    ? 'border-accent bg-accent/10'
-                    : 'border-brand/40 hover:bg-brand/5'
-                )}
-                style={{
-                  left: e.x * PX_PER_MM,
-                  top: e.y * PX_PER_MM,
-                  width: e.w * PX_PER_MM,
-                  height: Math.max(4, e.h * PX_PER_MM)
-                }}
-              >
-                {selected === e.id && (
-                  <span
-                    aria-hidden
-                    onPointerDown={(ev) => {
-                      ev.stopPropagation()
-                      drag.current = {
-                        id: e.id,
-                        kind: 'resize',
-                        startX: ev.clientX,
-                        startY: ev.clientY,
-                        orig: e
-                      }
-                    }}
-                    className="absolute -bottom-1.5 -right-1.5 size-3 cursor-nwse-resize rounded-sm bg-accent"
-                  />
-                )}
-              </div>
-            ))}
+            {t.elements.map((e) => {
+              const box = grabBox(e, PX_PER_MM)
+              return (
+                <div
+                  key={e.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${ELEMENT_LABELS[e.type]}: drag to move`}
+                  onPointerDown={(ev) => {
+                    if (!canEdit) return
+                    setSelected(e.id)
+                    drag.current = {
+                      id: e.id,
+                      kind: 'move',
+                      startX: ev.clientX,
+                      startY: ev.clientY,
+                      orig: e
+                    }
+                  }}
+                  onKeyDown={(ev) => {
+                    const d = ev.shiftKey ? 1 : 0.5
+                    const moves: Record<string, Partial<LabelElement>> = {
+                      ArrowLeft: { x: e.x - d },
+                      ArrowRight: { x: e.x + d },
+                      ArrowUp: { y: e.y - d },
+                      ArrowDown: { y: e.y + d }
+                    }
+                    const m = moves[ev.key]
+                    if (m && canEdit) {
+                      ev.preventDefault()
+                      setEl(e.id, m)
+                    }
+                  }}
+                  className={cn(
+                    'group absolute flex cursor-move items-center justify-center rounded-sm',
+                    box.thin && 'z-10'
+                  )}
+                  style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
+                >
+                  <div
+                    className={cn(
+                      'relative rounded-sm border',
+                      selected === e.id
+                        ? 'border-accent bg-accent/10'
+                        : 'border-brand/40 group-hover:bg-brand/5'
+                    )}
+                    style={{ width: box.drawnWidth, height: box.drawnHeight }}
+                  >
+                    {selected === e.id && (
+                      <span
+                        aria-hidden
+                        onPointerDown={(ev) => {
+                          ev.stopPropagation()
+                          drag.current = {
+                            id: e.id,
+                            kind: 'resize',
+                            startX: ev.clientX,
+                            startY: ev.clientY,
+                            orig: e
+                          }
+                        }}
+                        className="absolute -bottom-1.5 -right-1.5 size-3 cursor-nwse-resize rounded-sm bg-accent"
+                      />
+                    )}
+                  </div>
+                </div>
+              )
+            })}
           </LabelZoom>
         ) : (
           <p className="text-sm text-ink-muted">Drawing the label…</p>

@@ -99,6 +99,8 @@ for (const v of variants)
     // Allocate the other four with the plan the app offers, no edits.
     await p.getByTestId('nav-lockers').click()
     await p.getByTestId('open-allocate').click()
+    // Nobody is a possible leaver without an import, so nothing about leavers shows.
+    await expect(p.getByTestId('leavers-choice')).toHaveCount(0)
     await p.getByTestId('make-draft').click()
     await expect(p.getByText('4 students placed')).toBeVisible()
     await expect(p.getByTestId('unplaced')).toHaveCount(0)

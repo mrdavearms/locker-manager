@@ -13,9 +13,11 @@ Branch: `excellence/integration`. Restore point: branch `backup/pre-excellence` 
 | 20, 21 Design foundation | DONE (Sonnet), merged | commits abc7372, 9924927; after the merge: unit tests 637 of 637, accessibility, smoke and small-school specs 10 passed. One unit test hit its 10-second limit on the first run after the merge (load about 45) and all passed on the run made to identify it; the test was not identified. Watch for it on GitHub |
 | 22 Screens pass 1 | DONE (Sonnet), merged | commits 5a21d8e to 4e56aea; builder ran every e2e spec (60 passed). After the merge: 638 of 639 unit tests (the known load-sensitive import test, below), accessibility, smoke and small-school 10 passed |
 | 12 to 15 Accessibility part 1 | DONE (Sonnet), merged | commits 0c4bb06 to 37fa0c2; builder ran the whole e2e suite (66 passed). After the merge: `npm run check` 648 of 648, seven specs 16 passed |
-| 8 to 11 Privacy and imports | built (Opus), NOT yet merged; under fresh Opus review | branch `worktree-agent-a78e0f8fc9bd236eb`, tip fd43fc5; `npm run check` 772 of 772. 38 e2e passed on 31632b2; later commits have unit tests only |
+| 8 to 11 Privacy and imports | DONE (Opus), merged at fd43fc5; five review follow-ups building | fresh Opus review: no blockers. After the merge: 792 unit tests, lint, format, types, build pass |
 | 16 to 19 Accessibility part 2 | DONE (Sonnet), merged; `accessibility.spec.ts` is UNRUN until GitHub | commits e963f3c, 74527bb, 0b812e2, 08b2834. After the merge: `npm run check` 740 of 740, build passes. New colours not yet looked at |
-| 30 Faster checks on GitHub | building (Sonnet) | |
+| 30 Faster checks on GitHub | DONE (Sonnet), merged | commit e40d822; 740 unit tests after the merge. The workflow is proven once GitHub runs it |
+| 26, 27 Leavers and fixed padlocks | DONE (Opus), merged; e2e specs `leavers`, `fixed-padlock` UNRUN until GitHub | commits 3241532, e608766. Nobody has seen these screens yet |
+| 28 Replace this lock | DONE (Opus), merged at cbccd36; follow-up building: never replace a lock twice in a conflict merge | 872 unit tests, lint, format, types, build after the merge; e2e `replace-lock` UNRUN until GitHub |
 
 Notes for whoever continues:
 
@@ -62,3 +64,12 @@ after this point is proven by unit tests only; the final report must say so.
 - Weekly limit at 4.30 pm: 71% of all models. Dave's extra usage is off. Start no new helper
   at 90% or above; write down the state and stop. Order: privacy merge, draft pull request,
   leavers (26), padlocks (27, 28), documents (32); then 23, 25, 31 and stretch work.
+- Draft pull request: https://github.com/mrdavearms/locker-manager/pull/16 from
+  `excellence/review`. That branch is a separate one-commit snapshot of the work branch, made
+  because `waiting-on-dave.md` must stay local: never push `excellence/integration`. To
+  refresh it: in a worktree on `excellence/review`, `git read-tree -m -u HEAD
+  excellence/integration`, remove `waiting-on-dave.md`, commit, push.
+- First GitHub run of pull request 16: Windows 86 passed, 5 failed; Mac 87 passed, 5 failed. All
+  failures came from the stricter `accessibility.spec.ts` and were real: locker panel list
+  structure, two 20 px tick boxes, a 4 px grab area on the label layout (fixed in 2b89be6), and,
+  once on the Mac, late text colours after a change to dark with reduced motion on.

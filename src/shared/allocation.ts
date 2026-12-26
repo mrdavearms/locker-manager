@@ -91,7 +91,10 @@ export interface AllocationDraft {
   /** Eligible students who did not fit. */
   unplaced: { studentId: string; ruleId: string }[]
   /** Students left out on purpose. */
-  skipped: { studentId: string; reason: 'excluded' | 'has_locker' | 'no_rule' }[]
+  skipped: {
+    studentId: string
+    reason: 'excluded' | 'has_locker' | 'no_rule' | 'possible_leaver'
+  }[]
   byRule: { ruleId: string; label: string; students: number; lockers: number; placed: number }[]
 }
 

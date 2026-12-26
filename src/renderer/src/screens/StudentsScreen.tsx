@@ -16,7 +16,8 @@ import {
 } from '@renderer/lib/appContext'
 import { cn } from '@renderer/lib/cn'
 import { useEscapeToClose, usePanelFocus } from '@renderer/lib/detailPanel'
-import { formatWhen } from '@renderer/lib/format'
+import { formatWhen, plural } from '@renderer/lib/format'
+import { leavingCounts, leavingText, lockerCount, possibleLeavers } from '@renderer/lib/leavers'
 import { tabKeys } from '@renderer/lib/tabKeys'
 import { call, useRpc } from '@renderer/lib/rpc'
 import { IssuedDialog, StudentLockerCard, type LockerIntent } from '@renderer/lockers/LockerActions'
@@ -311,7 +312,7 @@ function StudentPanel({
         </span>
         <input
           type="checkbox"
-          className="size-5 accent-[var(--color-brand)]"
+          className="size-6 shrink-0 accent-[var(--color-brand)]"
           disabled={!canEdit}
           checked={s.needsAccessible}
           onChange={(e) =>
@@ -563,6 +564,96 @@ function ExclusionsCard(): React.JSX.Element {
   )
 }
 
+/** Above the Possible leavers list: marks everyone listed as left, after asking. */
+function MarkAllLeft({
+  listed,
+  searching
+}: {
+  /** The possible leavers on screen now. */
+  listed: StudentView[]
+  searching: boolean
+}): React.JSX.Element | null {
+  const terms = useTerms()
+  const canEdit = useCanEdit()
+  const act = useAction()
+  const notify = useNotify()
+  // Kept from the moment the question is asked, so what is marked is what was counted.
+  const [asking, setAsking] = useState<StudentView[] | null>(null)
+  if (listed.length === 0 && !asking) return null
+  const counts = leavingCounts(asking ?? [])
+  const mark = (students: StudentView[]): void => {
+    setAsking(null)
+    void act(async () => {
+      const r = await call('students.markLeft', {
+        students: students.map((s) => ({ id: s.id, lockerId: s.locker?.id ?? null }))
+      })
+      notify(
+        [
+          `${plural(r.left, 'student')} marked as left.`,
+          ...(r.lockers > 0 ? [`${lockerCount(r.lockers, terms)} freed.`] : []),
+          ...(r.notMarked > 0
+            ? [`${r.notMarked} not marked, because their record has changed since.`]
+            : [])
+        ].join(' '),
+        { undo: true }
+      )
+      // The button goes with the list, so the keyboard carries on from the tab.
+      document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+    })
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+      <p className="min-w-[16rem] flex-1 text-sm text-ink-muted">
+        {searching ? 'Your search found ' : ''}
+        {plural(listed.length, 'student')} not in your latest import. Check with the{' '}
+        {terms.office.one}, and click <strong>Still enrolled</strong> for anyone who is staying.
+        Then mark the rest as left together.
+      </p>
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={!canEdit}
+        aria-describedby={canEdit ? undefined : 'students-locked'}
+        data-testid="mark-all-left"
+        onClick={() => setAsking(listed)}
+      >
+        <UserX size={15} aria-hidden /> Mark all as left…
+      </Button>
+      {asking && (
+        <Modal
+          open
+          onOpenChange={(o) => !o && setAsking(null)}
+          title={`Mark ${plural(asking.length, 'student')} as left?`}
+          description={
+            searching
+              ? 'Only the students your search found.'
+              : 'Everyone on the Possible leavers list.'
+          }
+          testId="mark-all-left-confirm"
+        >
+          <ul className="list-disc space-y-1 pl-5">
+            {leavingText(counts, terms).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <div className="mt-6 flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setAsking(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              data-testid="mark-all-left-accept"
+              onClick={() => mark(asking)}
+            >
+              Mark {plural(asking.length, 'student')} as left
+            </Button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}
+
 /** Fetched by id, so a student found by quick find shows whatever the list filter. */
 function SelectedStudent({
   id,
@@ -800,6 +891,9 @@ export function StudentsScreen({
 
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         <div className="card min-w-0 flex-1 overflow-hidden">
+          {filter === 'possible_leavers' && (
+            <MarkAllLeft listed={possibleLeavers(students ?? [])} searching={query.trim() !== ''} />
+          )}
           {students && students.length === 0 ? (
             <div className="p-10 text-center">
               <p className="text-lg font-semibold">

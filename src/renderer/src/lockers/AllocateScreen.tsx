@@ -11,10 +11,12 @@ import {
 import { LOCK_TYPE_INFO } from '@shared/locks'
 import { Banner } from '@renderer/components/Banner'
 import { Button } from '@renderer/components/Button'
+import { Checkbox } from '@renderer/components/Choice'
 import { Field, SectionCard, Select, TextInput } from '@renderer/components/Field'
 import { useAction, useCanEdit, useTerms } from '@renderer/lib/appContext'
 import type { Screen } from '@renderer/components/NavRail'
 import { cn } from '@renderer/lib/cn'
+import { leaversWithoutLocker } from '@renderer/lib/leavers'
 import { listText, parseList } from '@renderer/lib/list'
 import { plural } from '@renderer/lib/format'
 import { call, useRpc } from '@renderer/lib/rpc'
@@ -447,11 +449,15 @@ export function AllocateScreen({
   const [assignments, setAssignments] = useState<DraftAssignment[]>([])
   const [issueCodes, setIssueCodes] = useState(true)
   const { data: allLockers } = useRpc('lockers.list', {})
+  const { data: flagged } = useRpc('students.list', { filter: 'possible_leavers' })
+  const [includeLeavers, setIncludeLeavers] = useState(false)
   const [result, setResult] = useState<{ assigned: number; codes: number } | null>(null)
   const p = plan ?? saved
 
   if (!p) return <div className="px-6 py-8">Loading…</div>
   const excluded = view?.draft.skipped.filter((s) => s.reason === 'excluded').length ?? 0
+  const leavers = leaversWithoutLocker(flagged ?? [])
+  const leftOut = view?.draft.skipped.filter((s) => s.reason === 'possible_leaver').length ?? 0
   const noRule = view?.draft.skipped.filter((s) => s.reason === 'no_rule').length ?? 0
   // The tick box only means something when a locker in the draft takes a code.
   // While the list is still loading, keep showing it.
@@ -507,13 +513,37 @@ export function AllocateScreen({
 
       <PlanEditor plan={p} onChange={(next) => (setPlan(next), setView(null))} />
 
+      {leavers > 0 && (
+        <div className="card flex flex-wrap items-center gap-4 p-5" data-testid="leavers-choice">
+          <p className="min-w-[16rem] flex-1 text-sm" id="leavers-why">
+            <strong>
+              {plural(leavers, 'possible leaver')} {includeLeavers ? 'included' : 'left out'}.
+            </strong>{' '}
+            {leavers === 1 ? 'They were' : 'These students were'} not in your latest import. Check
+            them on the Students screen, under Possible leavers.
+          </p>
+          <label className="flex items-center gap-3 text-sm font-semibold">
+            <Checkbox
+              checked={includeLeavers}
+              aria-describedby="leavers-why"
+              data-testid="include-leavers"
+              onChange={(e) => (setIncludeLeavers(e.target.checked), setView(null))}
+            />
+            Include possible leavers
+          </label>
+        </div>
+      )}
+
       <div className="flex flex-wrap justify-end gap-2">
         <Button
           size="lg"
           data-testid="make-draft"
           onClick={() =>
             void act(async () => {
-              const v = await call('allocation.draft', { plan: p })
+              const v = await call('allocation.draft', {
+                plan: p,
+                includePossibleLeavers: includeLeavers
+              })
               setView(v)
               setAssignments(v.draft.assignments)
             })
@@ -527,7 +557,7 @@ export function AllocateScreen({
         <>
           <SectionCard
             title="Summary"
-            description={`${plural(assignments.length, 'student')} placed. ${excluded > 0 ? `${excluded} never get a ${terms.locker.one.toLowerCase()} (exclusions). ` : ''}${noRule > 0 ? `${noRule} match no line above. ` : ''}`}
+            description={`${plural(assignments.length, 'student')} placed. ${excluded > 0 ? `${excluded} never get a ${terms.locker.one.toLowerCase()} (exclusions). ` : ''}${leftOut > 0 ? `${plural(leftOut, 'possible leaver')} left out. ` : ''}${noRule > 0 ? `${noRule} match no line above. ` : ''}`}
           >
             <table className="w-full text-sm">
               <thead className="text-left text-ink-muted">

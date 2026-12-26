@@ -27,6 +27,7 @@ import { Field, SectionCard, Select, TextInput } from '@renderer/components/Fiel
 import { useAction, useTerms } from '@renderer/lib/appContext'
 import type { Screen } from '@renderer/components/NavRail'
 import { cn } from '@renderer/lib/cn'
+import { cutOffWording } from '@renderer/lib/cutOffWording'
 import { plural } from '@renderer/lib/format'
 import { listStep } from '@renderer/lib/roving'
 import { call } from '@renderer/lib/rpc'
@@ -238,7 +239,7 @@ function HeaderRows({
   )
 }
 
-/** Shown on every step while a chosen sheet has more rows than were read. */
+/** Shown on every step while a chosen sheet was cut off. */
 function CutOffWarning({
   previews,
   settings
@@ -247,24 +248,21 @@ function CutOffWarning({
   settings: FileSettings[]
 }): React.JSX.Element | null {
   const terms = useTerms()
-  const cut = previews.flatMap((p, i) => {
-    const sheet = p.sheets[settings[i]?.sheetIndex ?? p.sheetIndex]
-    return sheet?.truncated ? [{ fileName: p.fileName, rows: sheet.rowCount }] : []
-  })
+  const cut = previews.filter(
+    (p, i) => p.sheets[settings[i]?.sheetIndex ?? p.sheetIndex]?.truncated
+  )
   if (cut.length === 0) return null
+  const w = cutOffWording(
+    cut.map((p) => p.fileName),
+    terms.yearLevel.one
+  )
   return (
-    <Banner tone="warn" title="Some rows were not read" testId="import-cut-off">
-      {cut.map((c, i) => (
-        <p key={i}>
-          Only the first {c.rows.toLocaleString('en-AU')} rows of {c.fileName} were read.
-        </p>
+    <Banner tone="warn" title={w.title} testId="import-cut-off">
+      {w.files.map((line, i) => (
+        <p key={i}>{line}</p>
       ))}
-      <p className="mt-1">
-        Possible leavers are not listed for this import, because a student who seems to be missing
-        may be in the rows that were not read. To bring in everyone, split the list into smaller
-        files, for example one for each {terms.yearLevel.one.toLowerCase()}, and import them
-        together.
-      </p>
+      <p className="mt-1">{w.why}</p>
+      <p className="mt-1">{w.next}</p>
     </Banner>
   )
 }

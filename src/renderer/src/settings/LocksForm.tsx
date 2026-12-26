@@ -6,6 +6,55 @@ import { Field, SectionCard, Select, TextInput } from '@renderer/components/Fiel
 import { useAction, useCanEdit, useTerms } from '@renderer/lib/appContext'
 import { call, useRpc } from '@renderer/lib/rpc'
 
+/** How many numbers a code has, and how far each dial goes. */
+export function CodeShapeFields({
+  value,
+  onChange,
+  idPrefix,
+  disabled = false
+}: {
+  value: LockDefaults
+  onChange: (v: LockDefaults) => void
+  idPrefix: string
+  disabled?: boolean
+}): React.JSX.Element {
+  return (
+    <>
+      <Field
+        label="Numbers in the code"
+        hint="The number of dials or wheels"
+        htmlFor={`${idPrefix}-dials`}
+      >
+        <Select
+          id={`${idPrefix}-dials`}
+          disabled={disabled}
+          value={value.dials}
+          onChange={(e) => onChange({ ...value, dials: Number(e.target.value) })}
+        >
+          {[3, 4, 5, 6].map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Each dial goes" htmlFor={`${idPrefix}-pos`}>
+        <Select
+          id={`${idPrefix}-pos`}
+          disabled={disabled}
+          value={value.positionsPerDial}
+          onChange={(e) => onChange({ ...value, positionsPerDial: Number(e.target.value) })}
+        >
+          <option value={10}>0 to 9</option>
+          <option value={40}>0 to 39 (rotary padlock)</option>
+          <option value={36}>0 to 35</option>
+          <option value={60}>0 to 59</option>
+        </Select>
+      </Field>
+    </>
+  )
+}
+
 function LockFields({
   value,
   onChange,
@@ -37,39 +86,12 @@ function LockFields({
         </Field>
       </div>
       {info.hasCode && (
-        <>
-          <Field
-            label="Numbers in the code"
-            hint="The number of dials or wheels"
-            htmlFor={`${idPrefix}-dials`}
-          >
-            <Select
-              id={`${idPrefix}-dials`}
-              disabled={disabled}
-              value={value.dials}
-              onChange={(e) => onChange({ ...value, dials: Number(e.target.value) })}
-            >
-              {[3, 4, 5, 6].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Each dial goes" htmlFor={`${idPrefix}-pos`}>
-            <Select
-              id={`${idPrefix}-pos`}
-              disabled={disabled}
-              value={value.positionsPerDial}
-              onChange={(e) => onChange({ ...value, positionsPerDial: Number(e.target.value) })}
-            >
-              <option value={10}>0 to 9</option>
-              <option value={40}>0 to 39 (rotary padlock)</option>
-              <option value={36}>0 to 35</option>
-              <option value={60}>0 to 59</option>
-            </Select>
-          </Field>
-        </>
+        <CodeShapeFields
+          value={value}
+          onChange={onChange}
+          idPrefix={idPrefix}
+          disabled={disabled}
+        />
       )}
       <Field label="Maker (optional)" htmlFor={`${idPrefix}-maker`}>
         <TextInput

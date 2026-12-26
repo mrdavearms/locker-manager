@@ -23,9 +23,11 @@ import {
   savedPlan,
   savePlan,
   lockerFitsPlan,
+  markStudentsLeft,
   suggestLocker,
   swapStudents
 } from '../repos/assignments'
+import { replaceLock } from '../repos/locks'
 import { listHistory, quickSearch } from '../repos/history'
 import { LOCK_TYPE_INFO } from '@shared/locks'
 import type { LockerDb } from '../db/db'
@@ -45,6 +47,7 @@ type Keys =
   | 'codes.recode'
   | 'codes.issue'
   | 'codes.setFixed'
+  | 'locks.replace'
   | 'allocation.plan.get'
   | 'allocation.plan.set'
   | 'allocation.draft'
@@ -53,6 +56,7 @@ type Keys =
   | 'student.lockerFits'
   | 'student.assign'
   | 'student.release'
+  | 'students.markLeft'
   | 'student.move'
   | 'student.swap'
   | 'history.list'
@@ -167,8 +171,31 @@ export const lockerHandlers: Pick<Handlers, Keys> = {
       after: { serial: p.serial }
     }),
     run: (db, ctx, p) => {
-      setFixedCode(db, ctx, requireLock(db, p.lockerId), p.code, p.serial)
+      const lockId = requireLock(db, p.lockerId)
+      const info = LOCK_TYPE_INFO[lockForLocker(db, p.lockerId)!.type]
+      if (!info.hasCode || info.codeSettable)
+        throw new Error('Only a fixed-code padlock has its code typed in. Use New code instead.')
+      // Typing a code in shows nothing, so it is not a reveal; the PIN still applies
+      // because it replaces the code staff will later show and print (Dave, 18 Oct 2026).
+      assertCodesAllowed(db)
+      setFixedCode(db, ctx, lockId, p.code, p.serial)
       return null
+    }
+  },
+  'locks.replace': {
+    kind: 'write',
+    // Never the code: only what became of the old lock and what the new one is.
+    audit: (p) => ({
+      action: 'lock.replaced',
+      entity: 'locker',
+      entityId: p.lockerId,
+      after: { oldLock: p.old, newLock: p.lock.type, serial: p.serial }
+    }),
+    run: (db, ctx, p) => {
+      // As for codes.setFixed: typing a code in shows nothing, but the PIN still applies.
+      if (p.code !== null) assertCodesAllowed(db)
+      const { code } = replaceLock(db, ctx, p.lockerId, p)
+      return { code: shownCode(db, ctx, p.lockerId, code), issued: code !== null }
     }
   },
   'allocation.plan.get': { kind: 'read', run: (db) => savedPlan(db) },
@@ -180,7 +207,7 @@ export const lockerHandlers: Pick<Handlers, Keys> = {
       return savedPlan(db)
     }
   },
-  'allocation.draft': { kind: 'read', run: (db, p) => draftAllocation(db, p.plan) },
+  'allocation.draft': { kind: 'read', run: (db, p) => draftAllocation(db, p.plan, p) },
   'allocation.commit': {
     kind: 'write',
     audit: (_p, r) => ({ action: 'allocation.committed', entity: 'assignment', after: r }),
@@ -213,6 +240,11 @@ export const lockerHandlers: Pick<Handlers, Keys> = {
       releaseStudent(db, ctx, p.studentId, { left: p.left })
       return null
     }
+  },
+  'students.markLeft': {
+    kind: 'write',
+    audit: (_p, r) => ({ action: 'students.marked_left', entity: 'student', after: r }),
+    run: (db, ctx, p) => markStudentsLeft(db, ctx, p.students)
   },
   'student.move': {
     kind: 'write',

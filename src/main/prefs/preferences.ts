@@ -89,12 +89,28 @@ export class Preferences {
    */
   update(fn: (p: Prefs) => Prefs): Promise<Prefs> {
     this.data = PrefsSchema.parse(fn(structuredClone(this.data)))
-    const write = this.writing.then(() => this.write())
-    this.writing = write.catch(() => undefined)
+    const write = this.writes.then(() => this.write())
+    this.unwritten++
+    this.writes = write
+      .catch(() => undefined)
+      .finally(() => {
+        this.unwritten--
+      })
     return write
   }
 
-  private writing: Promise<unknown> = Promise.resolve()
+  private writes: Promise<unknown> = Promise.resolve()
+  private unwritten = 0
+
+  /** True while a change has not reached the disk (or failed to) yet. */
+  get writing(): boolean {
+    return this.unwritten > 0
+  }
+
+  /** Waits for the changes made so far to be written, for `limitMs` at most. Never throws. */
+  async flush(limitMs: number): Promise<void> {
+    await Promise.race([this.writes, sleep(limitMs)])
+  }
 
   private async write(): Promise<Prefs> {
     const data = this.data

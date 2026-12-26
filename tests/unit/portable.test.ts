@@ -106,6 +106,18 @@ describe('portable export (SPEC.md 5.5)', () => {
     expect(privacyView(withCodes.db).pinSet).toBe(true)
   })
 
+  it('without codes, leaves out the seed a set of codes could be made again from', async () => {
+    // allocatedDemo makes its SYNTHETIC set of codes from the seed "golden".
+    const { db } = await allocatedDemo()
+    const seeds = (from: typeof db) =>
+      from.all<{ seed: string | null }>('SELECT DISTINCT seed FROM code_set').map((r) => r.seed)
+    expect(seeds(db)).toEqual(['golden'])
+    const without = await importWorkbook(await exportWorkbook(db, info(false)), testContext())
+    expect(seeds(without.db)).toEqual([null])
+    const withCodes = await importWorkbook(await exportWorkbook(db, info(true)), testContext())
+    expect(seeds(withCodes.db)).toEqual(['golden'])
+  })
+
   it('reads each row once, without walking the whole sheet for every row', async () => {
     // ExcelJS's columnCount walks every row, so reading it once per row made a large
     // school's rebuild take minutes (about 10 seconds per 20,000 rows).

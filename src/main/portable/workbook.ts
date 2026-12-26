@@ -179,6 +179,8 @@ export async function exportWorkbook(db: LockerDb, info: ExportInfo): Promise<Ui
         cols.map((c) => {
           const v = r[c.name]
           if (v === null || v === undefined) return null
+          // The codes in a set can be worked out again from its seed.
+          if (table === 'code_set' && c.name === 'seed' && !info.includeCodes) return null
           if (v instanceof Uint8Array) {
             if (isCipher(c.name)) return info.includeCodes ? (decryptCode(key, v) ?? null) : null
             const mime =

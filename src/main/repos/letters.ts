@@ -282,7 +282,12 @@ export function letterSet(
       const codeFrom = new Map(
         db
           .all<{ lock_id: string; at: string }>(
-            'SELECT lock_id, MAX(from_date) AS at FROM code_history GROUP BY lock_id'
+            // A lock put on in place of another counts too: a keyed one has no code history.
+            `SELECT lock_id, MAX(at) AS at FROM (
+               SELECT lock_id, from_date AS at FROM code_history
+               UNION ALL SELECT k.id, k.created_at FROM lock k WHERE EXISTS
+                 (SELECT 1 FROM lock o WHERE o.locker_id = k.locker_id AND o.id <> k.id)
+             ) GROUP BY lock_id`
           )
           .map((r) => [r.lock_id, r.at])
       )

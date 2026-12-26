@@ -94,6 +94,25 @@ describe('reading an import file in a worker', () => {
     )
   }, 60_000)
 
+  it('a short list with a crafted huge part far below it is read, and marked as cut off', async () => {
+    // Row 20,001 is blank, so the whole file is looked at; that must stop only the worker.
+    const row = (n: number, cell: string): string =>
+      `<table:table-row table:number-rows-repeated="${n}">${cell}</table:table-row>`
+    const text = (cols: number, t: string): string =>
+      `<table:table-cell table:number-columns-repeated="${cols}" office:value-type="string"><text:p>${t}</text:p></table:table-cell>`
+    const ods = new TextEncoder().encode(
+      `<?xml version="1.0"?><office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:mimetype="application/vnd.oasis.opendocument.spreadsheet"><office:body><office:spreadsheet><table:table table:name="SYNTHETIC">${row(1, text(1, 'SYN1') + text(1, 'Alex')).repeat(2)}${row(30_000, '<table:table-cell/>')}${row(20_000, text(16_000, 'x'))}</table:table></office:spreadsheet></office:body></office:document>`
+    )
+    const file = await parseInWorker(workerJs, 'far.ods', ods, limits)
+    expect(file.sheets[0]).toMatchObject({
+      rows: [
+        ['SYN1', 'Alex'],
+        ['SYN1', 'Alex']
+      ],
+      truncated: true
+    })
+  }, 60_000)
+
   it('passes on the reader’s own message for a file it refuses', async () => {
     await expect(
       parseInWorker(workerJs, 'notes.pdf', new Uint8Array([1, 2, 3]), limits)

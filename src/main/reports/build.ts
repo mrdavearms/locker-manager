@@ -436,7 +436,7 @@ function keyRegister(db: LockerDb, req: ReportRequest, terms: Terminology): Buil
       number: string | null
     }>(
       `SELECT k.id, k.type, k.key_number, k.locker_id, l.number FROM lock k LEFT JOIN locker l ON l.id = k.locker_id
-        WHERE k.type IN ('keyed_padlock', 'keyed_builtin') AND k.status IN ('in_use','spare','lost')`
+        WHERE k.type IN ('keyed_padlock', 'keyed_builtin') AND k.status IN ('in_use','spare')`
     )
     .sort((a, b) => compareLockerNumbers(a.number ?? '', b.number ?? ''))
     .map((k) => {

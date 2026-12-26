@@ -21,6 +21,7 @@ import { WhyNot } from '@renderer/components/WhyNot'
 import { useAction, useCanEdit, useChangesLockedReason, useTerms } from '@renderer/lib/appContext'
 import { cn } from '@renderer/lib/cn'
 import { plural } from '@renderer/lib/format'
+import { leaversWithoutLocker } from '@renderer/lib/leavers'
 import { promoteCounts, promoteText } from '@renderer/lib/promote'
 import { call, useRpc } from '@renderer/lib/rpc'
 
@@ -146,6 +147,9 @@ function StepBody({
   const { data: groups } = useRpc('rollover.selfResetGroups', {})
   const { data: yearGroups } = useRpc('groups.list', {})
   const { data: students } = useRpc('students.list', { filter: 'current' })
+  const { data: flagged } = useRpc('students.list', { filter: 'possible_leavers' })
+  const leavers = flagged?.length ?? 0
+  const leftOut = leaversWithoutLocker(flagged ?? [])
   const [confirming, setConfirming] = useState(false)
   const lockedId = canEdit ? undefined : 'rollover-locked'
   const [typed, setTyped] = useState('')
@@ -384,11 +388,20 @@ function StepBody({
         <div className="space-y-4">
           <p>
             Import next year’s students from your student system, the same way as during the year.
-            Students not in the import show as possible leavers for you to confirm.
+            Students not in the import show as possible leavers for you to confirm: on the Students
+            screen, under Possible leavers, you can mark them all as left together.
           </p>
           <Button onClick={() => onNavigate('import')}>
             <Upload size={17} aria-hidden /> Import students <ArrowRight size={16} aria-hidden />
           </Button>
+          {leavers > 0 && (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm">{plural(leavers, 'possible leaver')} to check now.</p>
+              <Button size="sm" variant="secondary" onClick={() => onNavigate('students')}>
+                Go to Students
+              </Button>
+            </div>
+          )}
         </div>
       )
     case 'codes':
@@ -431,6 +444,14 @@ function StepBody({
             {s.studentsWithoutLocker > 0 &&
               `${plural(s.studentsWithoutLocker, 'student')} without a ${terms.locker.one.toLowerCase()} now.`}
           </p>
+          {leftOut > 0 && (
+            <p>
+              {plural(leftOut, 'possible leaver')}{' '}
+              {leftOut === 1
+                ? 'is left out unless you include them.'
+                : 'are left out unless you include them.'}
+            </p>
+          )}
           <Button onClick={() => onNavigate('allocate')}>
             <CalendarRange size={17} aria-hidden /> Allocate {terms.locker.many.toLowerCase()}{' '}
             <ArrowRight size={16} aria-hidden />

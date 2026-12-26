@@ -7,7 +7,7 @@ import {
   type CodeStatus,
   type ResetTask
 } from '@shared/codes'
-import { LOCK_TYPE_INFO, type LockType } from '@shared/locks'
+import { LOCK_TYPE_INFO, type LockType, type OldLockOutcome } from '@shared/locks'
 import type { LockerDb } from '../db/db'
 import { newId, stamp, type OperatorContext } from '../db/context'
 import { codeKey, decryptCode, encryptCode } from '../codes/cipher'
@@ -54,13 +54,19 @@ interface LockRow {
   locker_id: string | null
   code_cipher: Uint8Array | null
   code_status: CodeStatus
+  status: string
   dials: number | null
   positions_per_dial: number | null
 }
 
+/** False for a lost, broken or retired lock: its locker may have a newer one. */
+function isCurrent(lock: Pick<LockRow, 'status'>): boolean {
+  return lock.status === 'in_use' || lock.status === 'spare'
+}
+
 function lockRow(db: LockerDb, lockId: string): LockRow {
   const r = db.get<LockRow>(
-    'SELECT id, type, locker_id, code_cipher, code_status, dials, positions_per_dial FROM lock WHERE id = $id',
+    'SELECT id, type, locker_id, code_cipher, code_status, status, dials, positions_per_dial FROM lock WHERE id = $id',
     { $id: lockId }
   )
   if (!r) throw new Error('That lock is no longer in the file.')
@@ -70,7 +76,7 @@ function lockRow(db: LockerDb, lockId: string): LockRow {
 export function lockForLocker(db: LockerDb, lockerId: string): LockRow | null {
   return (
     db.get<LockRow>(
-      "SELECT id, type, locker_id, code_cipher, code_status, dials, positions_per_dial FROM lock WHERE locker_id = $l AND status IN ('in_use','spare') LIMIT 1",
+      "SELECT id, type, locker_id, code_cipher, code_status, status, dials, positions_per_dial FROM lock WHERE locker_id = $l AND status IN ('in_use','spare') LIMIT 1",
       { $l: lockerId }
     ) ?? null
   )
@@ -166,7 +172,7 @@ interface CodeBatch {
 
 let batch: CodeBatch | null = null
 
-/** Runs `fn` with the batch cache on. Nothing but writeCode may change codes inside it. */
+/** Runs `fn` with the batch cache on. Only writeCode and retireLock may change locks inside it. */
 export function inCodeBatch<T>(db: LockerDb, fn: () => T): T {
   const outer = batch
   batch = { db, taken: new Map(), onLocks: null }
@@ -213,7 +219,7 @@ function noteCodeChange(
       WHERE k.id = $id`,
     { $id: lockId }
   )
-  const counted = info?.status === 'in_use' || info?.status === 'spare'
+  const counted = info !== undefined && isCurrent(info)
   for (const { scope, areaId, codes } of batch.taken.values()) {
     if (scope === 'none') continue
     if (counted && (scope !== 'area' || !areaId || info?.area_id === areaId)) {
@@ -229,6 +235,17 @@ function noteCodeChange(
   }
 }
 
+/** Keeps the batch cache exact when a lock is replaced: its code is no longer in use. */
+function noteLockRetired(db: LockerDb, lock: LockRow): void {
+  if (!batch || batch.db !== db || !isCurrent(lock)) return
+  const old = decryptCode(codeKey(db), lock.code_cipher)
+  if (!old) return
+  const area = areaOfLock(db, lock.id)
+  for (const { scope, areaId, codes } of batch.taken.values())
+    if (scope !== 'none' && (scope !== 'area' || !areaId || area === areaId)) codes.remove(old)
+  // batch.onLocks holds the codes on every lock row, replaced ones too, so it does not change.
+}
+
 /** Codes waiting or handed out in any code set (year sets and spare pools). */
 function codesInOtherSets(db: LockerDb): Set<string> {
   const key = codeKey(db)
@@ -242,13 +259,19 @@ function codesInOtherSets(db: LockerDb): Set<string> {
   return out
 }
 
-/** Codes this lock must not get again (its own history within the rule's years). */
+/**
+ * Codes this lock must not get again, within the rule's years: its own history, and that
+ * of any lock it replaced on the same locker, whose code someone may still know.
+ */
 export function previousCodes(db: LockerDb, lockId: string, years: number, now: Date): Set<string> {
   const key = codeKey(db)
   const since = new Date(now)
   since.setFullYear(since.getFullYear() - Math.max(1, years))
   const rows = db.all<{ code_cipher: Uint8Array | null; from_date: string }>(
-    'SELECT code_cipher, from_date FROM code_history WHERE lock_id = $id ORDER BY from_date DESC',
+    `SELECT code_cipher, from_date FROM code_history
+      WHERE lock_id = $id OR lock_id IN
+        (SELECT o.id FROM lock k JOIN lock o ON o.locker_id = k.locker_id WHERE k.id = $id)
+      ORDER BY from_date DESC`,
     { $id: lockId }
   )
   const out = new Set<string>()
@@ -430,7 +453,10 @@ export function markNeedsNewCode(db: LockerDb, ctx: OperatorContext, lockId: str
 export function markResetDoneMany(db: LockerDb, ctx: OperatorContext, lockIds: string[]): number {
   let waiting = 0
   for (const id of new Set(lockIds)) {
-    const before = lockRow(db, id).code_status
+    const lock = lockRow(db, id)
+    // Replaced since the list was shown or printed: there is nothing left to reset.
+    if (!isCurrent(lock)) continue
+    const before = lock.code_status
     if (before === 'needs_new_code' || before === 'awaiting_physical_reset') waiting++
     markResetDone(db, ctx, id)
   }
@@ -440,6 +466,7 @@ export function markResetDoneMany(db: LockerDb, ctx: OperatorContext, lockIds: s
 /** An operator ticks that the physical lock has been reset (SPEC.md 4.5). */
 export function markResetDone(db: LockerDb, ctx: OperatorContext, lockId: string): CodeStatus {
   const lock = lockRow(db, lockId)
+  if (!isCurrent(lock)) throw new Error('That lock has been replaced.')
   const next: CodeStatus =
     lock.code_status === 'awaiting_physical_reset'
       ? 'set'
@@ -686,6 +713,7 @@ export function setFixedCode(
   ctx: OperatorContext,
   lockId: string,
   text: string,
+  /** Null when it is not known. The old padlock's serial is never kept. */
   serial: string | null
 ): void {
   const lock = lockRow(db, lockId)
@@ -696,11 +724,34 @@ export function setFixedCode(
       `A code for this lock is ${rules.length} numbers from 0 to ${rules.positions - 1}.`
     )
   writeCode(db, ctx, lock, formatCode(parsed, rules.positions), 'set', 'imported', null)
-  if (serial !== null)
-    db.run('UPDATE lock SET serial_number = $s WHERE id = $id', {
-      $s: serial.trim() || null,
-      $id: lockId
-    })
+  db.run('UPDATE lock SET serial_number = $s WHERE id = $id', {
+    $s: serial?.trim() || null,
+    $id: lockId
+  })
+}
+
+/**
+ * Takes a replaced lock out of use. Its row keeps its locker and its code, so an export
+ * with codes still logs that locker, and its code is no longer counted as in use.
+ */
+export function retireLock(
+  db: LockerDb,
+  ctx: OperatorContext,
+  lockId: string,
+  outcome: OldLockOutcome
+): void {
+  noteLockRetired(db, lockRow(db, lockId))
+  const at = ctx.now().toISOString()
+  db.run('UPDATE code_history SET to_date = $now WHERE lock_id = $id AND to_date IS NULL', {
+    $id: lockId,
+    $now: at
+  })
+  db.run('UPDATE lock SET status = $s, updated_at = $at, updated_by = $by WHERE id = $id', {
+    $id: lockId,
+    $s: outcome,
+    $at: at,
+    $by: ctx.operator
+  })
 }
 
 export { codeAt }

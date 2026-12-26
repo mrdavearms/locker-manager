@@ -25,10 +25,13 @@ export const IMPORT_FIELD_LABELS: Record<ImportField, string> = {
   email: 'Email'
 }
 
+/** The most rows an import reads from one sheet, counting the headings. */
+export const IMPORT_MAX_ROWS = 20_000
+
 export interface SheetPreview {
   name: string
   rowCount: number
-  /** The sheet had more rows than an import reads; rowCount is how many were read. */
+  /** The sheet has students past IMPORT_MAX_ROWS, or the rest of it could not be checked. */
   truncated: boolean
   /** The first rows, as text, for the operator to see. */
   rows: string[][]

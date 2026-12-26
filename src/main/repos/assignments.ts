@@ -6,13 +6,14 @@ import {
   type AllocationPlan,
   type DraftView
 } from '@shared/allocation'
+import type { MarkedLeft } from '@shared/students'
 import type { LockerDb } from '../db/db'
 import { newId, stamp, type OperatorContext } from '../db/context'
 import { allocate, orderLockers, type EngineLocker, type EngineStudent } from '../allocate/engine'
 import { displayGroup } from '../import/groups'
 import { activeYearId, inCodeBatch, issueCode, lockForLocker, markNeedsNewCode } from './codes'
 import { getSetting, setSetting } from './settings'
-import { groupMap, sortLastGroups } from './students'
+import { confirmLeft, groupMap, sortLastGroups } from './students'
 
 // Assignments (SPEC.md 3.6 and 4.4): every change moves whole student records,
 // never names (section 15, item 2), and every holder change flags the codes.
@@ -132,6 +133,42 @@ export function releaseStudent(
     )
   }
   return { lockerId: a.lockerId }
+}
+
+/**
+ * "Mark all as left" on the Possible leavers list. The list is what one person saw and
+ * confirmed, and a conflict merge repeats it on another version of the file, so each
+ * student is checked again: only someone who is still a possible leaver is marked, and
+ * no locker is freed except the one shown for them. Anyone else stays as they are.
+ */
+export function markStudentsLeft(
+  db: LockerDb,
+  ctx: OperatorContext,
+  listed: readonly { id: string; lockerId: string | null }[]
+): MarkedLeft {
+  const lockers = new Set<string>()
+  let left = 0
+  let notMarked = 0
+  for (const s of listed) {
+    const leaver = db.get(
+      `SELECT 1 FROM student WHERE id = $id AND active = 1 AND archived_at IS NULL
+          AND not_in_import_since IS NOT NULL`,
+      { $id: s.id }
+    )
+    const held = currentAssignment(db, s.id)?.lockerId ?? null
+    if (!leaver || (held !== null && held !== s.lockerId)) {
+      notMarked++
+      continue
+    }
+    if (held !== null) lockers.add(releaseStudent(db, ctx, s.id, { left: true }).lockerId)
+    else confirmLeft(db, ctx, s.id)
+    left++
+  }
+  if (left === 0)
+    throw new Error(
+      'These students have changed since they were listed, so nothing was changed. Look at the Possible leavers list again.'
+    )
+  return { left, lockers: lockers.size, notMarked }
 }
 
 /** Move to another locker: the old code is known to this student, so it changes too. */
@@ -265,9 +302,29 @@ export function engineInputs(db: LockerDb): { students: EngineStudent[]; lockers
   return { students, lockers }
 }
 
-export function draftAllocation(db: LockerDb, plan: AllocationPlan): DraftView {
+export function draftAllocation(
+  db: LockerDb,
+  plan: AllocationPlan,
+  opts: { includePossibleLeavers?: boolean } = {}
+): DraftView {
   const { students, lockers } = engineInputs(db)
-  const draft = allocate(students, lockers, plan)
+  // Left out here and not in engineInputs, which also suggests a locker for one student:
+  // a possible leaver can still be given one by hand.
+  const flagged = new Set(
+    opts.includePossibleLeavers
+      ? []
+      : db
+          .all<{ id: string }>('SELECT id FROM student WHERE not_in_import_since IS NOT NULL')
+          .map((r) => r.id)
+  )
+  const leftOut = students.filter((s) => flagged.has(s.id) && !s.hasLocker && !s.excluded)
+  const without = new Set(leftOut.map((s) => s.id))
+  const draft = allocate(
+    students.filter((s) => !without.has(s.id)),
+    lockers,
+    plan
+  )
+  for (const s of leftOut) draft.skipped.push({ studentId: s.id, reason: 'possible_leaver' })
   const map = groupMap(db)
   const info: DraftView['students'] = {}
   const rows = db.all<{

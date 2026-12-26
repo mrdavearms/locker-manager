@@ -11,12 +11,18 @@ import {
   useAction,
   useCanEdit,
   useChangesLockedReason,
+  useLockedReason,
   useNotify,
   useTerms
 } from '@renderer/lib/appContext'
 import { call, useRpc } from '@renderer/lib/rpc'
 import { CodeReveal } from '@renderer/components/CodeReveal'
-import { ResetList, type LockerIntent } from '@renderer/lockers/LockerActions'
+import {
+  RecordPadlockDialog,
+  ReplaceLockDialog,
+  ResetList,
+  type LockerIntent
+} from '@renderer/lockers/LockerActions'
 import { cn } from '@renderer/lib/cn'
 import { useEscapeToClose, usePanelFocus } from '@renderer/lib/detailPanel'
 import { gridStep } from '@renderer/lib/roving'
@@ -154,7 +160,15 @@ function LockerPanel({
   const locked = useChangesLockedReason()
   const whyId = canEdit ? undefined : 'locker-locked'
   const only = l.holders.length === 1 ? l.holders[0] : undefined
-  const [dialog, setDialog] = useState<'renumber' | 'out' | 'remove' | null>(null)
+  const [dialog, setDialog] = useState<
+    'renumber' | 'out' | 'remove' | 'padlock' | 'replace' | null
+  >(null)
+  const fixedPadlock =
+    l.lockType !== null &&
+    LOCK_TYPE_INFO[l.lockType].hasCode &&
+    !LOCK_TYPE_INFO[l.lockType].codeSettable
+  const noCodeYet = l.codeStatus === 'reset_no_code'
+  const lockedReason = useLockedReason()
   const [text, setText] = useState('')
   const [reason, setReason] = useState('')
 
@@ -186,42 +200,51 @@ function LockerPanel({
       </WhyNot>
       <dl className="mt-5 space-y-3 text-sm">
         <div className="flex gap-3">
-          <Users size={18} className="text-ink-muted" aria-hidden />
-          <div>
-            <dt className="sr-only">Holders</dt>
-            <dd>
-              {l.holders.length === 0
-                ? 'Spare'
-                : l.holders.map((h, i) => (
-                    <span key={h.studentId}>
-                      {i > 0 && ', '}
-                      <button
-                        className="underline decoration-dotted underline-offset-2 hover:text-brand"
-                        title="Open this student to move them"
-                        disabled={!canEdit}
-                        onClick={() => onOpenStudent(h.studentId, 'move')}
-                      >
-                        {h.name}
-                      </button>
-                      {h.group ? ` (${h.group})` : ''}
-                    </span>
-                  ))}
-            </dd>
-          </div>
+          <dt className="shrink-0">
+            <Users size={18} className="text-ink-muted" aria-hidden />
+            <span className="sr-only">Holders</span>
+          </dt>
+          <dd>
+            {l.holders.length === 0
+              ? 'Spare'
+              : l.holders.map((h, i) => (
+                  <span key={h.studentId}>
+                    {i > 0 && ', '}
+                    <button
+                      className="underline decoration-dotted underline-offset-2 hover:text-brand"
+                      title="Open this student to move them"
+                      disabled={!canEdit}
+                      onClick={() => onOpenStudent(h.studentId, 'move')}
+                    >
+                      {h.name}
+                    </button>
+                    {h.group ? ` (${h.group})` : ''}
+                  </span>
+                ))}
+          </dd>
         </div>
         <div className="flex gap-3">
-          <Lock size={18} className="text-ink-muted" aria-hidden />
+          <dt className="shrink-0">
+            <Lock size={18} className="text-ink-muted" aria-hidden />
+            <span className="sr-only">Kind of lock</span>
+          </dt>
           <dd>{l.lockType ? LOCK_TYPE_INFO[l.lockType].name : 'No lock recorded'}</dd>
         </div>
         {l.codeStatus && (
           <div className="flex gap-3">
-            <KeyRound size={18} className="text-ink-muted" aria-hidden />
+            <dt className="shrink-0">
+              <KeyRound size={18} className="text-ink-muted" aria-hidden />
+              <span className="sr-only">State of the code</span>
+            </dt>
             <dd>{CODE_STATUS_TEXT[l.codeStatus] ?? l.codeStatus}</dd>
           </div>
         )}
         {l.status !== 'in_service' && (
           <div className="flex gap-3 text-bad">
-            <Ban size={18} aria-hidden />
+            <dt className="shrink-0">
+              <Ban size={18} aria-hidden />
+              <span className="sr-only">Not in use</span>
+            </dt>
             <dd>
               {l.status === 'reserved'
                 ? 'Reserved: kept out of allocation'
@@ -238,6 +261,64 @@ function LockerPanel({
           <CodeReveal lockerId={l.id} />
         </div>
       )}
+      {fixedPadlock && (
+        <div className="mt-4">
+          <Button
+            size="sm"
+            variant={noCodeYet ? 'primary' : 'secondary'}
+            disabled={!canEdit}
+            aria-describedby={canEdit ? undefined : 'padlock-locked'}
+            data-testid="record-padlock-open"
+            onClick={() => setDialog('padlock')}
+          >
+            <Lock size={15} aria-hidden />{' '}
+            {noCodeYet ? 'Record its code…' : 'Record a new padlock…'}
+          </Button>
+          <WhyNot id="padlock-locked" className="mt-1">
+            {!canEdit && lockedReason}
+          </WhyNot>
+          {canEdit && noCodeYet && (
+            <p className="mt-1 text-xs text-ink-muted">
+              A fixed-code padlock&apos;s code comes with it. Type it in from the tag so it can go
+              on the letter.
+            </p>
+          )}
+        </div>
+      )}
+      {dialog === 'padlock' && (
+        <RecordPadlockDialog
+          lockerId={l.id}
+          lockerNumber={l.number}
+          replacing={!noCodeYet}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {l.lockType && l.lockType !== 'none' && (
+        <div className="mt-4">
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!canEdit}
+            aria-describedby={canEdit ? undefined : 'replace-locked'}
+            data-testid="replace-lock-open"
+            onClick={() => setDialog('replace')}
+          >
+            <Lock size={15} aria-hidden /> Replace this lock…
+          </Button>
+          <WhyNot id="replace-locked" className="mt-1">
+            {!canEdit && lockedReason}
+          </WhyNot>
+        </div>
+      )}
+      {dialog === 'replace' && l.lockType && (
+        <ReplaceLockDialog
+          lockerId={l.id}
+          lockerNumber={l.number}
+          lockType={l.lockType}
+          held={l.holders.length > 0}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {l.lockType && LOCK_TYPE_INFO[l.lockType].keyed && <KeyPanel l={l} />}
       <div className="mt-6 space-y-3">
         <label className="flex items-center justify-between gap-3 text-sm">
@@ -247,7 +328,7 @@ function LockerPanel({
           </span>
           <input
             type="checkbox"
-            className="size-5 accent-[var(--color-brand)]"
+            className="size-6 shrink-0 accent-[var(--color-brand)]"
             disabled={!canEdit}
             checked={l.accessible}
             onChange={(e) =>

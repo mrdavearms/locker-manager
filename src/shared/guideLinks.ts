@@ -19,6 +19,7 @@ export const SHOW_ME: Record<string, Screen> = {
   'students-who-never-get-a-locker': 'students',
   'allocate-lockers-for-the-whole-year': 'allocate',
   'lock-codes-and-their-rules': 'settings-codes',
+  'replace-this-lock': 'lockers',
   'locks-to-reset': 'home',
   'undo-a-mistake': 'history',
   'print-locker-labels': 'print',

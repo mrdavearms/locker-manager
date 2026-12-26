@@ -3,6 +3,7 @@ import Papa from 'papaparse'
 import * as XLSX from 'xlsx'
 import { decodeText } from './decode'
 import { KNOWN_HEADERS, norm } from '@shared/importPresets'
+import { IMPORT_MAX_ROWS } from '@shared/importTypes'
 
 // Reads CSV, TSV, XLSX, XLS and ODS into plain rows of text (SPEC.md 4.2).
 
@@ -19,7 +20,7 @@ export interface ParsedFile {
   encoding: string | null
 }
 
-const MAX_ROWS = 20_000
+const MAX_ROWS = IMPORT_MAX_ROWS
 // No student export has anywhere near this many columns. Both limits are applied
 // while parsing, not after, so a small file that declares a huge sheet cannot make
 // the parsers build millions of empty cells.
@@ -88,37 +89,33 @@ async function parseXlsx(bytes: Uint8Array): Promise<ParsedSheet[]> {
   return sheets
 }
 
-/**
- * Whether a sheet read to MAX_ROWS + 1 rows has more than MAX_ROWS. The extra row is
- * looked at because SheetJS reports the full size ("!fullref") only for some formats: not
- * for an HTML table or text saved as .xls. The full size can count formatted but blank
- * rows in an .xls sheet; saying "cut off" then is the safe way to be wrong.
- */
-function goesPastLimit(ws: XLSX.WorkSheet): boolean {
-  const full = ws['!fullref'] as string | undefined
-  if (full && XLSX.utils.decode_range(full).e.r >= MAX_ROWS) return true
-  if (!ws['!ref']) return false
-  const { s, e } = XLSX.utils.decode_range(ws['!ref'])
-  for (let c = s.c; c <= e.c; c++) {
-    const cell = ws[XLSX.utils.encode_cell({ r: MAX_ROWS, c })] as XLSX.CellObject | undefined
-    if (cell && String(cell.w ?? cell.v ?? '').trim() !== '') return true
-  }
-  return false
+/** Whether the sheet has a cell with text in it that `where` accepts (row from 0). */
+function textInRows(ws: XLSX.WorkSheet | undefined, where: (row: number) => boolean): boolean {
+  return Object.keys(ws ?? {}).some((at) => {
+    if (at.startsWith('!') || !where(XLSX.utils.decode_cell(at).r)) return false
+    const cell = ws![at] as XLSX.CellObject
+    return String(cell.w ?? cell.v ?? '').trim() !== ''
+  })
 }
 
-function parseWithSheetJs(bytes: Uint8Array): ParsedSheet[] {
+/**
+ * Reads one row past the limit. Text in that row means the sheet was cut off. When it is
+ * blank nothing SheetJS reports can settle it: "!fullref" counts formatted but blank rows
+ * in an .xls, and is missing for an HTML table or text saved as .xls. So the file is read
+ * again in full. That can be far more work than the first reading, so `soFar` is given the
+ * first answer, marked as cut off, to fall back on if the worker's limits stop it.
+ */
+function parseWithSheetJs(
+  bytes: Uint8Array,
+  soFar?: (sheets: ParsedSheet[]) => void
+): ParsedSheet[] {
+  const options = { type: 'array', cellDates: false, cellText: true } as const
   // sheetRows also makes SheetJS use the cells actually present, not the size the
   // file declares.
-  const wb = XLSX.read(bytes, {
-    type: 'array',
-    cellDates: false,
-    cellText: true,
-    // One more than is used, so a longer list can be told from one that just fits.
-    sheetRows: MAX_ROWS + 1
-  })
-  return wb.SheetNames.map((name) => {
+  const wb = XLSX.read(bytes, { ...options, sheetRows: MAX_ROWS + 1 })
+  const unsure = wb.SheetNames.filter((n) => !textInRows(wb.Sheets[n], (r) => r === MAX_ROWS))
+  const sheets = wb.SheetNames.map((name) => {
     const ws = wb.Sheets[name]
-    const truncated = ws !== undefined && goesPastLimit(ws)
     if (ws?.['!ref']) {
       const range = XLSX.utils.decode_range(ws['!ref'])
       range.e.c = Math.min(range.e.c, range.s.c + MAX_COLS - 1)
@@ -133,22 +130,47 @@ function parseWithSheetJs(bytes: Uint8Array): ParsedSheet[] {
           blankrows: true
         }) as string[][])
       : []
-    return { name, rows: trimRows(rows), truncated }
+    return { name, rows: trimRows(rows), truncated: true }
   })
+  if (unsure.length === 0) return sheets
+  soFar?.(sheets)
+  try {
+    const whole = XLSX.read(bytes, { ...options, sheets: unsure })
+    for (const s of sheets) {
+      if (!unsure.includes(s.name)) continue
+      // SheetJS leaves out a sheet it could not finish reading, without an error, so a
+      // missing one is not known either. (Its WTF option does throw, but also for harmless
+      // parts it does not know, so ordinary files would look cut off.)
+      const ws = whole.Sheets[s.name]
+      s.truncated = !ws || textInRows(ws, (r) => r >= MAX_ROWS)
+    }
+  } catch {
+    // Not known, so still marked as cut off.
+  }
+  return sheets
 }
 
-export async function parseFile(fileName: string, bytes: Uint8Array): Promise<ParsedFile> {
+/** `soFar` may be called once, before a slow second look at a file (parseWithSheetJs). */
+export async function parseFile(
+  fileName: string,
+  bytes: Uint8Array,
+  soFar?: (file: ParsedFile) => void
+): Promise<ParsedFile> {
+  const withSheetJs = (): ParsedFile => ({
+    fileName,
+    sheets: parseWithSheetJs(bytes, (sheets) => soFar?.({ fileName, sheets, encoding: null })),
+    encoding: null
+  })
   const ext = /\.([a-z0-9]+)$/i.exec(fileName)?.[1]?.toLowerCase() ?? ''
   if (ext === 'xlsx' || ext === 'xlsm') {
     try {
       return { fileName, sheets: await parseXlsx(bytes), encoding: null }
     } catch {
       // Some "xlsx" files are really other formats; SheetJS reads most of them.
-      return { fileName, sheets: parseWithSheetJs(bytes), encoding: null }
+      return withSheetJs()
     }
   }
-  if (ext === 'xls' || ext === 'ods')
-    return { fileName, sheets: parseWithSheetJs(bytes), encoding: null }
+  if (ext === 'xls' || ext === 'ods') return withSheetJs()
   if (ext === 'csv' || ext === 'txt' || ext === 'tsv' || ext === '')
     return parseText(fileName, bytes)
   throw new Error(
