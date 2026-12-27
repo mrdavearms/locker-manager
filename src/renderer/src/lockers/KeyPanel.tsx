@@ -35,6 +35,7 @@ export function KeyPanel({ l }: { l: LockerView }): React.JSX.Element | null {
         {number !== null && number !== (info.keyNumber ?? '') && (
           <Button
             size="sm"
+            variant="secondary"
             onClick={() =>
               void act(async () => {
                 await call('keys.setNumber', { lockId: info.lockId, keyNumber: number || null })

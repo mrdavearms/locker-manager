@@ -82,3 +82,7 @@ export const DEFAULT_LOCK: LockDefaults = {
   dials: 4,
   positionsPerDial: 10
 }
+
+/** What became of a lock that was replaced: "retired" is one swapped out but not lost or broken. */
+export const OLD_LOCK_OUTCOMES = ['lost', 'broken', 'retired'] as const
+export type OldLockOutcome = (typeof OLD_LOCK_OUTCOMES)[number]

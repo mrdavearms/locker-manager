@@ -5,7 +5,7 @@ import { parseFile } from './parse'
 // (parseInWorker.ts). Built as out/main/importWorker.cjs.
 
 const { name, bytes } = workerData as { name: string; bytes: Uint8Array }
-parseFile(name, bytes).then(
+parseFile(name, bytes, (file) => parentPort?.postMessage({ ok: true, file, soFar: true })).then(
   (file) => parentPort?.postMessage({ ok: true, file }),
   (error: unknown) =>
     parentPort?.postMessage({

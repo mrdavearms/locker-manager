@@ -145,7 +145,7 @@ export function recordOnZero(
   let n = 0
   for (const id of lockIds) {
     const lock = db.get<{ type: LockType; code_status: CodeStatus }>(
-      'SELECT type, code_status FROM lock WHERE id = $id',
+      "SELECT type, code_status FROM lock WHERE id = $id AND status IN ('in_use','spare')",
       { $id: id }
     )
     if (!lock || !LOCK_TYPE_INFO[lock.type].codeSettable) continue

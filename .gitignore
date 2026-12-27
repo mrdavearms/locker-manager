@@ -10,6 +10,9 @@ release/
 coverage/
 test-results/
 playwright-report/
+# Screenshots (npm run screens) and speed results (npm run perf)
+screens-out/
+perf-out/
 tests/golden/**/actual/
 tests/golden/**/diff/
 

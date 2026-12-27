@@ -140,18 +140,23 @@ export function Tour({
           )}
         </div>
       </div>
-      <ol className="mt-6 flex justify-center gap-2" aria-label="Tour steps">
+      <ol className="mt-4 flex justify-center" aria-label="Tour steps">
         {cards.map((c, i) => (
           <li key={c.title}>
             <button
               onClick={() => setStep(i)}
               aria-label={`Step ${i + 1}: ${c.title}`}
               aria-current={i === step ? 'step' : undefined}
-              className={cn(
-                'block h-2.5 rounded-full transition-all',
-                i === step ? 'w-6 bg-brand' : 'w-2.5 bg-line hover:bg-ink-muted'
-              )}
-            />
+              // At least 24 by 24 to click, with a smaller dot drawn inside.
+              className="group flex h-6 min-w-6 items-center justify-center px-1"
+            >
+              <span
+                className={cn(
+                  'block h-2.5 rounded-full transition-all',
+                  i === step ? 'w-6 bg-brand' : 'w-2.5 bg-line-strong group-hover:bg-ink-muted'
+                )}
+              />
+            </button>
           </li>
         ))}
       </ol>

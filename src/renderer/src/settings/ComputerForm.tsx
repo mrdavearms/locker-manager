@@ -1,4 +1,5 @@
 import { Lock } from 'lucide-react'
+import { Skeleton } from '@renderer/components/Skeleton'
 import { TEXT_SIZES, type ComputerSettings, type ComputerView } from '@shared/computer'
 import { Banner } from '@renderer/components/Banner'
 import { SectionCard } from '@renderer/components/Field'
@@ -56,7 +57,12 @@ function Choice<T extends string | number>({
 /** Settings that belong to this computer only (SPEC.md 7, items 14 and 15). */
 export function ComputerForm(): React.JSX.Element {
   const view: ComputerView | null = useComputer()
-  if (!view) return <SectionCard title="This computer">Loading…</SectionCard>
+  if (!view)
+    return (
+      <SectionCard title="This computer">
+        <Skeleton />
+      </SectionCard>
+    )
   const s = view.settings
   const set = (patch: Partial<ComputerSettings>): void => void window.api.setComputer(patch)
   return (

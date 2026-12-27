@@ -8,7 +8,7 @@ import { newId, stamp, type OperatorContext } from '../db/context'
 
 export function keyInfo(db: LockerDb, lockerId: string): KeyInfo | null {
   const lock = db.get<{ id: string; type: LockType; key_number: string | null }>(
-    "SELECT id, type, key_number FROM lock WHERE locker_id = $l AND status IN ('in_use','spare','lost') LIMIT 1",
+    "SELECT id, type, key_number FROM lock WHERE locker_id = $l AND status IN ('in_use','spare') LIMIT 1",
     { $l: lockerId }
   )
   if (!lock || !LOCK_TYPE_INFO[lock.type].keyed) return null
@@ -44,8 +44,13 @@ export function keyInfo(db: LockerDb, lockerId: string): KeyInfo | null {
 }
 
 function keyedLock(db: LockerDb, lockId: string): void {
-  const lock = db.get<{ type: LockType }>('SELECT type FROM lock WHERE id = $id', { $id: lockId })
+  const lock = db.get<{ type: LockType; status: string }>(
+    'SELECT type, status FROM lock WHERE id = $id',
+    { $id: lockId }
+  )
   if (!lock) throw new Error('That lock is no longer in the file.')
+  if (lock.status !== 'in_use' && lock.status !== 'spare')
+    throw new Error('That lock has been replaced.')
   if (!LOCK_TYPE_INFO[lock.type].keyed) throw new Error('That lock does not use a key.')
 }
 

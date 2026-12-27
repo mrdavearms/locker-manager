@@ -35,6 +35,17 @@ export interface StudentCounts {
   left: number
 }
 
+/** What "Mark all as left" did. */
+export interface MarkedLeft {
+  left: number
+  /** Lockers given up, a shared one counted once. */
+  lockers: number
+  /** Listed students left as they were, because their record has changed since. */
+  notMarked: number
+  /** The ids of the students marked, for the history entry. */
+  students?: string[]
+}
+
 export interface ExclusionView {
   id: string
   kind: 'student' | 'group' | 'year_level'

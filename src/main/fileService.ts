@@ -36,7 +36,7 @@ import { readItRegistrationKey, readManaged } from './managed'
 import { getMeta } from './db/context'
 import { applyKeysAfterOpen } from './registration/afterOpen'
 import { enforced, publicKeys, statusFor } from './registration/registration'
-import { codesLocked, noteOpenFile } from './privacy'
+import { codesLocked, keepPinTriesIn, noteOpenFile } from './privacy'
 import { noteFileOpened } from './update/updater'
 import { pickOutputPath, saveOutput, stampDate, writeOutput } from './renderService'
 import { createDemoDatabase } from './demo/demoSchool'
@@ -51,6 +51,8 @@ import {
   type StorageView
 } from '@shared/storage'
 import { backupReach, sharedBackupDir } from './file/backups'
+import { notSavedDetail } from './file/closeWording'
+import { errorFacts } from './file/errorFacts'
 import { originalFor, restoreBackupFile } from './file/restoreBackupFile'
 import { backupPolicyFor, DataFileSession } from './file/session'
 import { machineName, Preferences, suggestedOperatorName } from './prefs/preferences'
@@ -75,7 +77,10 @@ let recordedRecent = ''
 
 function broadcast(state: FileState): void {
   noteOpenFile(state.status === 'open' ? state.path : null)
-  if (state.status === 'open') noteFileOpened()
+  if (state.status === 'open') {
+    noteFileOpened()
+    closedForUpdate = false
+  }
   // Keep the recent-files list showing the school's current name.
   if (state.status === 'open' && !state.summary.demo && !state.summary.practice) {
     const key = `${state.path}|${state.summary.schoolName}`
@@ -98,9 +103,14 @@ function broadcast(state: FileState): void {
 export async function initFileService(): Promise<void> {
   prefs = new Preferences(app.getPath('userData'))
   await prefs.load()
+  keepPinTriesIn(prefs)
   suggested = await suggestedOperatorName().catch(() => 'Staff member')
   session = new DataFileSession({
     fs: nodeFs,
+    log: {
+      info: (event, detail) => log.info(event, detail ?? ''),
+      warn: (event, detail) => log.warn(event, detail ?? '')
+    },
     appVersion: app.getVersion(),
     operator: () => ({ operator: operatorName(), machine: machineName() }),
     now: () => new Date(),
@@ -136,9 +146,11 @@ export function closeWarningShown(): Promise<unknown> {
 }
 
 /**
- * Before the window closes, the app quits or an update installs: saves now, and if
+ * Before the window closes, the app quits or an update installs, and before Close file,
+ * Open a backup or the demo school closes the open file: saves now, and if
  * the changes still cannot be saved, asks whether to try again, close anyway (they
- * are kept as a backup on this computer) or cancel. True to go ahead
+ * are kept as a backup on this computer) or cancel. The backup is written before the
+ * question, so a force-quit while it is on screen loses nothing. True to go ahead
  * (docs/audits/2026-10-20-stability-audit.md, finding 6).
  */
 export async function readyToClose(win?: BrowserWindow): Promise<boolean> {
@@ -146,6 +158,10 @@ export async function readyToClose(win?: BrowserWindow): Promise<boolean> {
   for (;;) {
     await session.flush(session.saveWaitMs).catch(() => undefined)
     if (!session.isOpen || !session.hasUnsavedChanges) return true
+    const kept = await session.keepUnsavedChanges()
+    // Saving may have worked, or the file closed, while the backup was being written.
+    const st = session.state
+    if (st.status !== 'open' || !st.dirty) return true
     const opts = {
       type: 'warning' as const,
       title: brand.name,
@@ -153,8 +169,7 @@ export async function readyToClose(win?: BrowserWindow): Promise<boolean> {
       defaultId: 0,
       cancelId: 2,
       message: 'Your last changes have not been saved to the school’s file yet',
-      detail:
-        'Locker Manager could not save to the file just now. Another program, the sync service or the network may be holding it, or a version from another computer needs a decision first. Try again in a moment.\n\nIf you close anyway, your changes are kept as a backup on this computer, and you can get them back from Backups.'
+      detail: notSavedDetail({ kept, takenOver: st.mode !== 'edit' })
     }
     const target = win && !win.isDestroyed() ? win : focusedWindow()
     const { response } = target
@@ -170,10 +185,20 @@ export async function readyToClose(win?: BrowserWindow): Promise<boolean> {
  * the changes could not be saved, so the update does not start.
  */
 export async function saveAndCloseForUpdate(): Promise<boolean> {
-  if (!fileServiceReady() || !session.isOpen) return true
+  if (!fileServiceReady() || !session.isOpen) {
+    closedForUpdate = true
+    return true
+  }
   await session.flush(session.saveWaitMs).catch(() => undefined)
   if (session.hasUnsavedChanges) return false
-  return (await session.close()) === null
+  closedForUpdate = (await session.close()) === null
+  return closedForUpdate
+}
+
+let closedForUpdate = false
+/** The file was closed so that an update can install: the quit that follows must not wait. */
+export function closingForUpdate(): boolean {
+  return closedForUpdate
 }
 
 export function preferences(): Preferences {
@@ -202,13 +227,15 @@ function focusedWindow(): BrowserWindow | undefined {
 }
 
 /**
- * broadcast() adds an opened file to the recent files. This logs refusals, and copies
- * the registration key between the file and this computer (registration 6.5).
+ * broadcast() adds an opened file to the recent files. This logs refusals (what was
+ * asked for, never the message, which is for the screen), and copies the registration
+ * key between the file and this computer (registration 6.5).
  */
 async function afterOpen(
+  step: 'open' | 'create' | 'take over' | 'start editing' | 'settle copy' | 'restore',
   result: { ok: true } | { ok: false; message: string }
 ): Promise<ActionResult> {
-  if (!result.ok) log.info('open refused', result.message.slice(0, 60))
+  if (!result.ok) log.info('open refused', { step })
   else if (enforced()) {
     try {
       await applyKeysAfterOpen(session, prefs, {
@@ -218,7 +245,7 @@ async function afterOpen(
       })
     } catch (error) {
       // The file is open either way; the next open tries again.
-      log.warn('could not copy the registration key', String(error))
+      log.warn('could not copy the registration key', errorFacts(error))
     }
   }
   return result
@@ -242,13 +269,13 @@ function unregistered(): boolean {
 export async function reopenAfterRegistration(): Promise<ActionResult> {
   const st = session.state
   if (st.status !== 'open' || st.readOnly?.reason !== 'unregistered') return { ok: true }
-  return afterOpen(await session.open(st.path))
+  return afterOpen('open', await session.open(st.path))
 }
 
 /** Opens a path that came from the operating system (double-click, Open With). */
 export async function openFromOs(path: string): Promise<void> {
   if (!/\.lockers$/i.test(path)) return
-  const result = await afterOpen(await session.open(path))
+  const result = await afterOpen('open', await session.open(path))
   if (!result.ok) {
     const win = focusedWindow()
     const opts = {
@@ -329,7 +356,7 @@ export function registerFileHandlers(): void {
     const pick = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
     const path = pick.filePaths[0]
     if (pick.canceled || !path) return { ok: false, cancelled: true, message: '' }
-    return afterOpen(await session.open(path))
+    return afterOpen('open', await session.open(path))
   })
 
   // The school's file will not open: choose a backup, put it where the file was (the
@@ -361,6 +388,7 @@ export function registerFileHandlers(): void {
       : await dialog.showSaveDialog(saveOpts)
     if (place.canceled || !place.filePath) return { ok: false, cancelled: true, message: '' }
     const target = /\.lockers$/i.test(place.filePath) ? place.filePath : `${place.filePath}.lockers`
+    if (!(await readyToClose())) return { ok: false, cancelled: true, message: '' }
     if (session.isOpen) await session.close()
     const restored = await restoreBackupFile(nodeFs, backup, target, {
       now: () => new Date(),
@@ -369,7 +397,7 @@ export function registerFileHandlers(): void {
     })
     log.info('backup restore', restored.ok ? 'done' : 'refused')
     if (!restored.ok) return restored
-    return afterOpen(await session.open(target))
+    return afterOpen('open', await session.open(target))
   })
 
   ipcMain.handle(channels.fileOpenPath, async (_e, raw: unknown): Promise<ActionResult> => {
@@ -380,7 +408,7 @@ export function registerFileHandlers(): void {
       prefs.get().recentFiles.some((r) => r.path === path) ||
       readManaged().managed.defaultDataFile === path
     if (!known) return { ok: false, message: 'Use Open to choose that file.' }
-    return afterOpen(await session.open(path))
+    return afterOpen('open', await session.open(path))
   })
 
   ipcMain.handle(channels.fileNew, async (_e, raw: unknown): Promise<ActionResult> => {
@@ -408,12 +436,13 @@ export function registerFileHandlers(): void {
       { schoolName, appVersion: app.getVersion() }
     )
     log.info('new data file created')
-    return afterOpen(await session.createNew(path, db))
+    return afterOpen('create', await session.createNew(path, db))
   })
 
   ipcMain.handle(channels.fileOpenDemo, async (): Promise<ActionResult> => {
     if (readManaged().managed.demoEnabled === false)
       return { ok: false, message: 'Your IT team has turned off the demo school on this computer.' }
+    if (!(await readyToClose())) return { ok: false, cancelled: true, message: '' }
     // The demo always starts fresh, in this computer's own app folder.
     await session.close()
     const folder = join(app.getPath('userData'), 'Demo')
@@ -424,7 +453,7 @@ export function registerFileHandlers(): void {
       { operator: operatorName(), machine: machineName(), now: () => new Date() },
       app.getVersion()
     )
-    return afterOpen(await session.createNew(path, db))
+    return afterOpen('create', await session.createNew(path, db))
   })
 
   // Practice mode (SPEC.md 10): a copy of the open file in this computer's app folder.
@@ -449,7 +478,10 @@ export function registerFileHandlers(): void {
     await nodeFs.mkdirp(folder)
     const safe = school.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'School'
     log.info('practice copy started')
-    return afterOpen(await session.createNew(join(folder, `${safe} (practice).lockers`), db))
+    return afterOpen(
+      'create',
+      await session.createNew(join(folder, `${safe} (practice).lockers`), db)
+    )
   })
 
   // The school's set-up as a .lockersettings file, with no student data (SPEC.md 7).
@@ -631,12 +663,12 @@ export function registerFileHandlers(): void {
           }
         }
         log.info('data file rebuilt from a portable export', { codes: built.codesIncluded })
-        return afterOpen(await session.createNew(path, built.db))
+        return afterOpen('create', await session.createNew(path, built.db))
       })
   )
 
   ipcMain.handle(channels.fileClose, async () => {
-    await session.close()
+    if (await readyToClose()) await session.close()
   })
 
   ipcMain.handle(channels.fileShowInFolder, () => {
@@ -649,10 +681,10 @@ export function registerFileHandlers(): void {
 
   ipcMain.handle(channels.fileTakeOver, async (): Promise<ActionResult> => {
     log.info('take over editing requested')
-    return afterOpen(await session.takeOver())
+    return afterOpen('take over', await session.takeOver())
   })
   ipcMain.handle(channels.fileStartEditing, async (): Promise<ActionResult> =>
-    afterOpen(await session.startEditing())
+    afterOpen('start editing', await session.startEditing())
   )
 
   ipcMain.handle(channels.fileResolveConflict, async (_e, raw: unknown): Promise<ActionResult> => {
@@ -741,10 +773,10 @@ export function registerFileHandlers(): void {
       const key = await session.ignoreKey(name)
       if (s.status === 'open' && key) await prefs.ignoreCopy(s.path, key)
       session.closeComparison()
-      if (s.status === 'open') return afterOpen(await session.open(s.path))
+      if (s.status === 'open') return afterOpen('open', await session.open(s.path))
       return { ok: true }
     }
-    return afterOpen(await session.resolveCopy(name, choice))
+    return afterOpen('settle copy', await session.resolveCopy(name, choice))
   })
 
   ipcMain.handle(channels.backupsList, () => session.listAllBackups())
@@ -753,7 +785,7 @@ export function registerFileHandlers(): void {
   )
   ipcMain.handle(channels.backupsRestore, async (_e, raw: unknown): Promise<ActionResult> => {
     log.info('restore requested')
-    return afterOpen(await session.restoreBackup(BackupRefSchema.parse(raw)))
+    return afterOpen('restore', await session.restoreBackup(BackupRefSchema.parse(raw)))
   })
 
   ipcMain.handle(channels.schoolRename, (_e, raw: unknown): ActionResult => {

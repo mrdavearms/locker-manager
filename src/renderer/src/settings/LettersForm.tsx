@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { EmptyState } from '@renderer/components/EmptyState'
+import { Skeleton } from '@renderer/components/Skeleton'
 import {
   ArrowDown,
   ArrowUp,
@@ -159,7 +161,9 @@ function PicturesCard({ images }: { images: ImageView[] }): React.JSX.Element {
       }
     >
       {images.length === 0 ? (
-        <p className="text-sm text-ink-muted">No pictures yet.</p>
+        <EmptyState title="No pictures yet." className="py-4">
+          Pictures you add are listed here.
+        </EmptyState>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {images.map((i) => (
@@ -774,7 +778,9 @@ export function LettersForm(): React.JSX.Element {
     <div className="space-y-6">
       <HowLettersWork />
       {!template || !images ? (
-        <SectionCard title="The letter">Loading…</SectionCard>
+        <SectionCard title="The letter">
+          <Skeleton />
+        </SectionCard>
       ) : (
         <Designer key={JSON.stringify(template)} saved={template} images={images} />
       )}

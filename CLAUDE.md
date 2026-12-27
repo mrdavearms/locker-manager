@@ -44,11 +44,12 @@ The target layout is SPEC.md section 8.3. Short version:
 
 ```
 src/main/       Electron main process: db/, file/, import/, allocate/, codes/, render/, update/, ipc/
-src/preload/    typed window.api bridge, generated from the shared IPC contract
+src/preload/    typed window.api bridge, written by hand to match the shared IPC contract
 src/renderer/   React UI only
 src/shared/     types, Zod schemas, IPC contract, brand.ts, terminology
-resources/      icons, fonts, sample logo, demo data generator
-tests/          unit/ (Vitest), e2e/ (Playwright), fixtures/ (SYNTHETIC only), golden/
+resources/      build/ (icons) and fonts/ (the demo school generator is src/main/demo/)
+tests/          unit/ (Vitest), e2e/ (Playwright), electron/, crash/, renderer/,
+                fixtures/ (SYNTHETIC only), golden/
 docs/           user-guide.md, it-guide.md, signing.md, release-checklist.md, history.md, audits/
 .github/        workflows/ci.yml, workflows/release.yml
 ```
@@ -106,6 +107,27 @@ they ship. Ask Dave before making any of them, even when the task seems to call 
 - Anything that weakens code privacy: the reveal log, edit-mode-only printing, the PIN,
   or masked previews (decisions 15, 16, 17, 22).
 - Anything that would make the small-school path harder (decision 23).
+
+## High-risk files
+
+A mistake in one of these is a security, privacy or data-loss problem. A task that changes one
+is never handed to Sonnet, and the branch gets `/security-review` (Dave's `sonnet-build` rule).
+
+- Updates and releases: `src/main/update/**`, `.github/workflows/release.yml`,
+  `update-proof.yml`, `rollout.yml`, `scripts/release.sh`, `scripts/update-proof/**`,
+  `electron-builder.yml`
+- The data file: `src/main/db/migrations/**`, `src/main/db/db.ts`, `src/main/db/migrate.ts`,
+  `src/main/db/schemaGuard.ts`, `src/main/file/**`, `src/main/fileService.ts`,
+  `src/main/restoreRecord.ts`, `src/main/practice.ts`, `src/main/rpc/registry.ts`
+- Records that free lockers or change who holds what: `src/main/repos/assignments.ts`,
+  `src/main/repos/rollover.ts`, `src/main/repos/locations.ts`
+- Code privacy: `src/main/privacy.ts`, `src/main/prefs/preferences.ts`, `src/main/codes/**`,
+  `src/main/repos/codes.ts`, `src/main/portable/workbook.ts`
+- Registration: `src/main/registration/**`, `registration-service/**`,
+  `scripts/registration-make-key.mjs`
+- The app's outer wall: `src/preload/**`, `src/shared/channels.ts`, `src/main/managed.ts`,
+  `src/main/signing.ts`, `src/main/render/guard.ts`
+- The guard itself: `scripts/check-no-student-data.mjs`
 
 ## Decisions still in force
 
@@ -240,7 +262,11 @@ notes template without reading them first.
   use JSZip in memory and never touch unzipper. Only exceljs's streaming reader uses
   unzipper, with `unzip.Parse` into temporary files it names itself; we never use it. The
   only "fix" offered is exceljs 1.7.0, years older. GitHub raised and then withdrew alert 83
-  on 12 Dec 2026; none is open. Re-check after each exceljs bump (12 Dec 2026).
+  on 12 Dec 2026, then raised it again as alert 84 on 13 Dec; the reasoning is unchanged.
+  Re-check after each exceljs bump (12 Dec 2026).
+- Opened after the 8 Dec triage, seen 26 Dec 2026: alerts 84 (unzipper, above), 85 and 86
+  (vite, development only) and 88 (papaparse, reachable through pasted tables). See
+  docs/superpowers/plans/2026-12-26-excellence/ for what was done about each.
 - Build-machine only, through electron-builder, eslint or electron's own installer, never
   inside the shipped app: tar below 8.0.2 (high, harmful archives), cross-spawn below 7.1.1
   (Windows command injection), minimatch below 11.0.8, undici below 6.29.1 and 7.30.1, and
@@ -292,10 +318,13 @@ notes template without reading them first.
 
 ## Data requests (since M2)
 
-All data reads and writes from the window go through ONE channel, `rpc`:
+Data reads and writes from the window go through the `rpc` channel. About 63 other channels
+(`src/shared/channels.ts`, most registered in `src/main/fileService.ts`) cover the file
+itself: open, save, undo, restore, backups, printing and updates.
 - `src/shared/rpc.ts`: every method with its Zod input schema (`rpcParams`) and result type
   (`RpcResults`). Adding a feature = add the method here first.
-- `src/main/rpc/handlers.ts`: one entry per method: `read` (runs on the open file),
+- `src/main/rpc/handlers.ts` and the five `*Handlers.ts` files beside it (students, lockers,
+  labels, letters, rollover): one entry per method: `read` (runs on the open file),
   `write` (runs inside `session.write`: read-only and conflict checks, transaction, history
   entry from `audit(params, result)`, debounced save) or `pure` (no file needed). TypeScript
   refuses to build if a method has no handler.
@@ -400,7 +429,11 @@ All data reads and writes from the window go through ONE channel, `rpc`:
 
 ## Current status
 
-v0.13.4 is out. Milestones M1 to M8, the review fixes and the simple-schools work are
-built; their history is in docs/history.md. 1.0 waits for Dave's hand checks: a real
-label sheet on a laser printer, letters on paper, a Windows PC install, and signing
-once bought.
+v0.13.4 is out. The work in docs/superpowers/plans/2026-12-26-excellence/ (file safety,
+privacy and import fixes, accessibility, screen design, leavers, fixed-code padlocks,
+Replace this lock) is on `excellence/integration` and is not released; its progress.md
+says what is checked and what is still to do.
+
+Milestones M1 to M8, the review fixes and the simple-schools work are built; their history
+is in docs/history.md. 1.0 waits for Dave's hand checks: a real label sheet on a laser
+printer, letters on paper, a Windows PC install, and signing once bought.

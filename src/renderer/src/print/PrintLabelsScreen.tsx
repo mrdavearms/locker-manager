@@ -4,6 +4,7 @@ import type { LabelPreview, LabelSelection } from '@shared/labels'
 import { labelsPerSheet, namedPaper, nearPaperEdge, PRINTER_EDGE_MM } from '@shared/labelGeometry'
 import { Banner } from '@renderer/components/Banner'
 import { Button } from '@renderer/components/Button'
+import { Radio } from '@renderer/components/Choice'
 import { Field, SectionCard, Select, TextInput } from '@renderer/components/Field'
 import { useAction, useTerms } from '@renderer/lib/appContext'
 import { plural } from '@renderer/lib/format'
@@ -116,8 +117,7 @@ export function PrintLabelsScreen({ onSettings }: { onSettings: () => void }): R
                 ] as [Mode, string][]
               ).map(([m, label]) => (
                 <label key={m} className="flex items-center gap-2.5">
-                  <input
-                    type="radio"
+                  <Radio
                     name="label-mode"
                     checked={mode === m}
                     onChange={() => setMode(m)}

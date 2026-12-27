@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { Skeleton } from '@renderer/components/Skeleton'
 import { ImageUp, Trash2 } from 'lucide-react'
 import { Banner } from '@renderer/components/Banner'
 import { Button } from '@renderer/components/Button'
@@ -50,7 +51,12 @@ export function SchoolForm(): React.JSX.Element {
     null
   )
 
-  if (!school) return <SectionCard title="School details">Loading…</SectionCard>
+  if (!school)
+    return (
+      <SectionCard title="School details">
+        <Skeleton />
+      </SectionCard>
+    )
   const d = draft ?? {
     name: school.name,
     shortName: school.shortName ?? '',
@@ -286,7 +292,12 @@ export function SchoolForm(): React.JSX.Element {
                 colour logo, then check it below.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button size="sm" disabled={!canEdit} onClick={() => void remake(false)}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={!canEdit}
+                  onClick={() => void remake(false)}
+                >
                   Remake the one-colour logo
                 </Button>
                 <Button
@@ -359,7 +370,11 @@ export function SchoolForm(): React.JSX.Element {
             className="hidden"
             onChange={(e) => void onMono(e.target.files?.[0])}
           />
-          <Button disabled={!canEdit} onClick={() => fileInput.current?.click()}>
+          <Button
+            variant="secondary"
+            disabled={!canEdit}
+            onClick={() => fileInput.current?.click()}
+          >
             <ImageUp size={18} aria-hidden /> {school.hasLogo ? 'Replace logo…' : 'Add logo…'}
           </Button>
           <Button

@@ -1,13 +1,26 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, ChevronLeft, ChevronRight, FileDown, PenLine, Printer } from 'lucide-react'
+import { Radio } from '@renderer/components/Choice'
+import { EmptyState } from '@renderer/components/EmptyState'
+import { Skeleton } from '@renderer/components/Skeleton'
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  FileDown,
+  Mail,
+  PenLine,
+  Printer
+} from 'lucide-react'
 import type { LettersProgress } from '@shared/ipc'
 import type { LetterLanguage, LetterPreview, LetterSelection } from '@shared/letters'
 import { Banner } from '@renderer/components/Banner'
+import { WhyNot } from '@renderer/components/WhyNot'
 import { Button } from '@renderer/components/Button'
 import { Field, SectionCard, Select, TextInput } from '@renderer/components/Field'
 import {
   useAction,
   useCanEdit,
+  useChangesLockedReason,
   useLockedReason,
   useRevision,
   useTerms
@@ -26,6 +39,7 @@ export function LettersScreen({ onDesign }: { onDesign: () => void }): React.JSX
   const gate = useCodeGate()
   const canEdit = useCanEdit()
   const lockedReason = useLockedReason()
+  const changesLocked = useChangesLockedReason()
   const revision = useRevision()
   const { data: groups } = useRpc('groups.list', {})
   const { data: areas } = useRpc('locations.list', {})
@@ -123,6 +137,21 @@ export function LettersScreen({ onDesign }: { onDesign: () => void }): React.JSX
   const checking = !overflow || overflow.key !== checkKey
   const job = selection ? { selection, language } : null
   const ready = !!job && !!shown && shown.letters > 0 && busy === null
+  const whyNot = !canEdit
+    ? changesLocked
+    : !selection
+      ? mode === 'group'
+        ? `Choose a ${terms.group.one.toLowerCase()} first.`
+        : mode === 'bank'
+          ? `Choose a ${terms.bank.one.toLowerCase()} first.`
+          : `Type the ${terms.locker.one.toLowerCase()} numbers first.`
+      : busy !== null
+        ? 'Wait until these letters are made.'
+        : !shown
+          ? 'Getting the preview ready.'
+          : shown.letters === 0
+            ? 'There are no letters for that choice.'
+            : null
 
   return (
     <div className="w-full space-y-6 px-6 py-8">
@@ -154,8 +183,7 @@ export function LettersScreen({ onDesign }: { onDesign: () => void }): React.JSX
                 ] as [Mode, string][]
               ).map(([m, label]) => (
                 <label key={m} className="flex items-center gap-2.5">
-                  <input
-                    type="radio"
+                  <Radio
                     name="letter-mode"
                     checked={mode === m}
                     onChange={() => {
@@ -260,6 +288,7 @@ export function LettersScreen({ onDesign }: { onDesign: () => void }): React.JSX
               className="w-full"
               size="lg"
               disabled={!ready || !canEdit}
+              aria-describedby={whyNot ? 'letters-why-not' : undefined}
               data-testid="letters-save-pdf"
               onClick={() =>
                 void act(async () => {
@@ -278,6 +307,7 @@ export function LettersScreen({ onDesign }: { onDesign: () => void }): React.JSX
               className="w-full"
               variant="secondary"
               disabled={!ready || !canEdit}
+              aria-describedby={whyNot ? 'letters-why-not' : undefined}
               onClick={() =>
                 void act(async () => {
                   if (!job || !(await gate())) return
@@ -288,6 +318,7 @@ export function LettersScreen({ onDesign }: { onDesign: () => void }): React.JSX
             >
               <Printer size={18} aria-hidden /> Print…
             </Button>
+            <WhyNot id="letters-why-not">{whyNot}</WhyNot>
             {busy !== null && (
               <div className="space-y-2" data-testid="letters-progress">
                 <progress
@@ -334,7 +365,11 @@ export function LettersScreen({ onDesign }: { onDesign: () => void }): React.JSX
             <Banner tone="info" title="PDF saved" testId="letters-saved">
               {saved}
               <div className="mt-2">
-                <Button size="sm" onClick={() => void window.api.openPdf(saved)}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => void window.api.openPdf(saved)}
+                >
                   Open the PDF
                 </Button>
               </div>
@@ -379,14 +414,22 @@ export function LettersScreen({ onDesign }: { onDesign: () => void }): React.JSX
               This name is printed at the smallest size: {shown.tooLong.join(', ')}.
             </p>
           )}
-          {shown && (
+          {selection && !shown && !problem && <Skeleton lines={8} className="card p-6" />}
+          {shown && shown.letters === 0 && (
+            <EmptyState
+              icon={Mail}
+              title="No letters for that choice."
+              testId="letters-count"
+              className="card"
+            >
+              Each letter is previewed here.
+            </EmptyState>
+          )}
+          {shown && shown.letters > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-ink-muted" data-testid="letters-count">
-                {shown.letters > 0
-                  ? `Letter ${shown.index + 1} of ${shown.letters}.`
-                  : 'No letters for that choice.'}{' '}
-                {shown.letters > 0 &&
-                  (checking ? 'Checking every letter fits…' : 'Every letter fits on one page.')}
+                Letter {shown.index + 1} of {shown.letters}.{' '}
+                {checking ? 'Checking every letter fits…' : 'Every letter fits on one page.'}
               </p>
               {shown.letters > 1 && (
                 <div className="flex gap-2">

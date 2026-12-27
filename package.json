@@ -31,6 +31,8 @@
     "test:e2e": "playwright test",
     "test:electron": "vitest run --config vitest.electron.config.ts",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm run test",
+    "screens": "node scripts/screens.mjs",
+    "perf": "vitest run --config vitest.perf.config.ts",
     "dist:mac": "npm run build && electron-builder --mac --universal -c.mac.identity=-",
     "dist:win": "npm run build && electron-builder --win --x64",
     "dist:dir": "npm run build && electron-builder --dir -c.mac.identity=-",
@@ -49,7 +51,7 @@
     "electron-updater": "^6.8.9",
     "exceljs": "^4.4.0",
     "fontkit": "^2.0.4",
-    "papaparse": "^5.7.0",
+    "papaparse": "^5.7.2",
     "pdf-lib": "^1.17.1",
     "qrcode": "^1.5.4",
     "semver": "^7.8.5",
@@ -77,6 +79,7 @@
     "@types/semver": "^7.8.0",
     "@types/sql.js": "^1.4.11",
     "@vitejs/plugin-react": "^5.1.4",
+    "@vitest/coverage-v8": "5.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "electron": "^44.9.1",
@@ -101,7 +104,7 @@
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.71.1",
-    "vite": "^7.3.7",
+    "vite": "^7.3.8",
     "vitest": "^5.0.3"
   }
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Skeleton } from '@renderer/components/Skeleton'
 import { ShieldAlert } from 'lucide-react'
 import { DEFAULT_CODE_RULES, RULE_TEXT, type CodeRules, type CodeRulesSummary } from '@shared/codes'
 import { Banner } from '@renderer/components/Banner'
@@ -36,7 +37,12 @@ export function CodesForm({
     }
   }, [r])
 
-  if (!r) return <SectionCard title="Lock codes">Loading…</SectionCard>
+  if (!r)
+    return (
+      <SectionCard title="Lock codes">
+        <Skeleton />
+      </SectionCard>
+    )
   const set = (patch: Partial<CodeRules>): void => setDraft({ ...r, ...patch })
 
   return (
@@ -216,6 +222,7 @@ export function CodesForm({
               </Field>
             </div>
             <Button
+              variant="secondary"
               disabled={!canEdit || setName.trim() === ''}
               onClick={() =>
                 void act(() => call('codes.sets.generate', { name: setName, seed: null }))

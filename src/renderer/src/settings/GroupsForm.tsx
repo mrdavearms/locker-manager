@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { EmptyState } from '@renderer/components/EmptyState'
+import { Skeleton } from '@renderer/components/Skeleton'
 import { Ban } from 'lucide-react'
 import type { GroupView } from '@shared/students'
 import { SectionCard, TextInput } from '@renderer/components/Field'
@@ -66,11 +68,11 @@ export function GroupsForm(): React.JSX.Element {
       description={`How each ${groupWord} code from your student system shows on screen, labels and letters, and which ${terms.group.many.toLowerCase()} are placed last when ${terms.locker.many.toLowerCase()} are given out.`}
     >
       {!groups ? (
-        <p className="text-sm text-ink-muted">Loading…</p>
+        <Skeleton />
       ) : groups.length === 0 ? (
-        <p className="text-sm text-ink-muted">
-          No {terms.group.many.toLowerCase()} yet. They appear after your first import.
-        </p>
+        <EmptyState title={`No ${terms.group.many.toLowerCase()} yet.`}>
+          They appear after your first import.
+        </EmptyState>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm" data-testid="groups-table">

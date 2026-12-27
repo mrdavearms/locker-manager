@@ -15,7 +15,9 @@ export default tseslint.config(
       'playwright-report',
       'test-results',
       // The registration service has its own package, tsconfig and tests.
-      'registration-service'
+      'registration-service',
+      // Other checkouts of this repository, made by helpers while they work.
+      '.claude/worktrees'
     ]
   },
   js.configs.recommended,
@@ -56,6 +58,18 @@ export default tseslint.config(
           }))
         }
       ]
+    }
+  },
+  {
+    // A forgotten await in the main process can lose a save without a word. These two
+    // rules need type information, so this block is slower than the rest of the lint.
+    files: ['src/main/**/*.ts'],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname }
+    },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error'
     }
   },
   {

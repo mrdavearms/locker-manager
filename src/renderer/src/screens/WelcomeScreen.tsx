@@ -84,24 +84,24 @@ export function WelcomeScreen({ onNew, onError, managed }: Props): React.JSX.Ele
 
   return (
     <div className="mx-auto w-full max-w-6xl px-6 py-10">
-      <section className="relative overflow-hidden rounded-[28px] bg-panel text-on-panel shadow-[var(--shadow-lift)]">
+      <section className="relative overflow-hidden rounded-(--radius-panel) bg-panel text-on-panel shadow-[var(--shadow-lift)]">
         <div className="perforated absolute inset-0 opacity-40" aria-hidden />
-        <div className="relative grid items-center gap-8 p-10 md:grid-cols-[1.2fr_1fr]">
+        <div className="relative grid items-center gap-8 p-8 md:grid-cols-[1.2fr_1fr]">
           <div className="animate-rise">
             <p className="text-sm font-semibold uppercase tracking-[0.18em] opacity-80">
               Welcome to Locker Manager
             </p>
-            <h1 className="mt-3 text-[2.6rem] font-semibold leading-[1.05]">
+            <h1 className="mt-3 text-display font-semibold leading-[1.1]">
               Every locker, every code,
               <br />
               every student, in one place.
             </h1>
-            <p className="mt-4 max-w-md text-[1.05rem] opacity-85">
+            <p className="mt-3 max-w-md text-body opacity-85">
               Allocate lockers, issue lock codes, print labels and letters, and keep it all right
               through the year. Your data stays in your school’s own folder.
             </p>
           </div>
-          <LockerBank className="mx-auto w-full max-w-sm" />
+          <LockerBank className="mx-auto w-full max-w-xs" />
         </div>
       </section>
 
@@ -152,7 +152,11 @@ export function WelcomeScreen({ onNew, onError, managed }: Props): React.JSX.Ele
               {itFile}
             </p>
           </div>
-          <Button disabled={busy} onClick={() => void act(() => window.api.openFilePath(itFile))}>
+          <Button
+            variant={unregistered ? 'secondary' : 'primary'}
+            disabled={busy}
+            onClick={() => void act(() => window.api.openFilePath(itFile))}
+          >
             Open it
           </Button>
         </div>
@@ -171,7 +175,7 @@ export function WelcomeScreen({ onNew, onError, managed }: Props): React.JSX.Ele
               disabled={busy}
               onClick={action}
               data-testid={testId}
-              className="card group flex h-full w-full flex-col items-start p-6 text-left transition-[box-shadow,transform] hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] disabled:opacity-60"
+              className="card group flex h-full w-full flex-col items-start p-5 text-left transition-[box-shadow,transform] hover:-translate-y-0.5 hover:shadow-[var(--shadow-lift)] disabled:opacity-60"
             >
               <span className="flex size-12 items-center justify-center rounded-2xl bg-brand-soft text-brand">
                 <Icon size={24} aria-hidden />
@@ -238,6 +242,7 @@ export function WelcomeScreen({ onNew, onError, managed }: Props): React.JSX.Ele
                 {r.exists ? (
                   <Button
                     size="sm"
+                    variant="secondary"
                     disabled={busy}
                     onClick={() => void act(() => window.api.openFilePath(r.path))}
                   >

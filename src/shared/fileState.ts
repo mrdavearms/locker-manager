@@ -84,6 +84,11 @@ export type FileState =
       readOnly: ReadOnlyView | null
       summary: FileSummaryView
       dirty: boolean
+      /**
+       * Editing was taken over from this computer and no backup of its last changes could
+       * be written: they are only in this window, and saved nowhere.
+       */
+      unsavedOnlyHere: boolean
       saving: boolean
       lastSavedAt: string | null
       lastBackupAt: string | null

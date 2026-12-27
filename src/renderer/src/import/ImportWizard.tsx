@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ClipboardPaste,
   FileSpreadsheet,
   Info,
+  OctagonAlert,
   Upload
 } from 'lucide-react'
 import {
@@ -22,11 +24,15 @@ import {
 import { detectPreset, mapColumns, PRESETS } from '@shared/importPresets'
 import { Banner } from '@renderer/components/Banner'
 import { Button } from '@renderer/components/Button'
+import { Checkbox, Radio } from '@renderer/components/Choice'
 import { Field, SectionCard, Select, TextInput } from '@renderer/components/Field'
+import { Skeleton } from '@renderer/components/Skeleton'
 import { useAction, useTerms } from '@renderer/lib/appContext'
 import type { Screen } from '@renderer/components/NavRail'
 import { cn } from '@renderer/lib/cn'
+import { cutOffWording } from '@renderer/lib/cutOffWording'
 import { plural } from '@renderer/lib/format'
+import { listStep } from '@renderer/lib/roving'
 import { call } from '@renderer/lib/rpc'
 
 // SPEC.md 4.2: choose files, check the columns, check the problems, compare with
@@ -124,7 +130,7 @@ function ChooseStep({
                 <FileSpreadsheet size={18} className="text-brand" aria-hidden />
                 <span className="flex-1 font-semibold">{f.name}</span>
                 <button
-                  className="text-ink-muted underline"
+                  className="min-h-6 text-ink-muted underline"
                   onClick={() => setFiles(files.filter((_, j) => j !== i))}
                 >
                   Remove
@@ -162,6 +168,106 @@ function ChooseStep({
         </Button>
       </div>
     </div>
+  )
+}
+
+/**
+ * The first rows of a file, to choose the one with the column headings. A click on
+ * a row chooses it. By keyboard the row numbers are one Tab stop: arrows move
+ * between rows and Enter chooses.
+ */
+function HeaderRows({
+  rows,
+  headerRow,
+  onChoose
+}: {
+  rows: string[][]
+  headerRow: number
+  onChoose: (row: number) => void
+}): React.JSX.Element {
+  // The row the keyboard is on; the chosen row when the keyboard is elsewhere.
+  const [current, setCurrent] = useState<number | null>(null)
+  const stop = current ?? (headerRow < rows.length ? headerRow : 0)
+  return (
+    <div
+      className="mt-2 max-h-64 overflow-auto rounded-xl border border-line"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setCurrent(null)
+      }}
+    >
+      <table className="w-max min-w-full text-xs">
+        <tbody>
+          {rows.map((r, ri) => (
+            <tr
+              key={ri}
+              onClick={() => onChoose(ri)}
+              className={cn(
+                'cursor-pointer border-b border-line',
+                ri === headerRow
+                  ? 'bg-selected font-semibold'
+                  : ri < headerRow
+                    ? 'text-ink-muted'
+                    : 'hover:bg-surface-muted'
+              )}
+            >
+              <td className={cn('px-1 py-0.5 tabular-nums', ri !== headerRow && 'text-ink-muted')}>
+                {/* Its click reaches the row's handler. */}
+                <button
+                  type="button"
+                  className="flex min-h-6 min-w-6 items-center gap-1 px-1 py-1 text-left"
+                  aria-label={`Use row ${ri + 1} as the column headings`}
+                  aria-pressed={ri === headerRow}
+                  tabIndex={ri === stop ? 0 : -1}
+                  onFocus={() => setCurrent(ri)}
+                  onKeyDown={(e) => {
+                    const next = listStep(e.key, ri, rows.length)
+                    if (next === null) return
+                    e.preventDefault()
+                    e.currentTarget.closest('tbody')?.querySelectorAll('button')[next]?.focus()
+                  }}
+                >
+                  {ri + 1}
+                  {ri === headerRow && <Check size={14} aria-hidden />}
+                </button>
+              </td>
+              {r.map((c, ci) => (
+                <td key={ci} className="max-w-48 truncate px-2 py-1.5">
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** Shown on every step while a chosen sheet was cut off. */
+function CutOffWarning({
+  previews,
+  settings
+}: {
+  previews: FilePreview[]
+  settings: FileSettings[]
+}): React.JSX.Element | null {
+  const terms = useTerms()
+  const cut = previews.filter(
+    (p, i) => p.sheets[settings[i]?.sheetIndex ?? p.sheetIndex]?.truncated
+  )
+  if (cut.length === 0) return null
+  const w = cutOffWording(
+    cut.map((p) => p.fileName),
+    terms.yearLevel.one
+  )
+  return (
+    <Banner tone="warn" title={w.title} testId="import-cut-off">
+      {w.files.map((line, i) => (
+        <p key={i}>{line}</p>
+      ))}
+      <p className="mt-1">{w.why}</p>
+      <p className="mt-1">{w.next}</p>
+    </Banner>
   )
 }
 
@@ -218,33 +324,11 @@ function ColumnsStep({
             <p className="text-sm text-ink-muted">
               The highlighted row holds the column headings. If it is wrong, click the right row.
             </p>
-            <div className="mt-2 max-h-64 overflow-auto rounded-xl border border-line">
-              <table className="w-max min-w-full text-xs">
-                <tbody>
-                  {rows.slice(0, 25).map((r, ri) => (
-                    <tr
-                      key={ri}
-                      onClick={() => remap(s.sheetIndex, ri)}
-                      className={cn(
-                        'cursor-pointer border-b border-line',
-                        ri === s.headerRow
-                          ? 'bg-panel font-semibold text-on-panel'
-                          : ri < s.headerRow
-                            ? 'text-ink-muted opacity-60'
-                            : 'hover:bg-surface-muted'
-                      )}
-                    >
-                      <td className="px-2 py-1.5 text-ink-muted tabular-nums">{ri + 1}</td>
-                      {r.map((c, ci) => (
-                        <td key={ci} className="max-w-48 truncate px-2 py-1.5">
-                          {c}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <HeaderRows
+              rows={rows.slice(0, 25)}
+              headerRow={s.headerRow}
+              onChoose={(ri) => remap(s.sheetIndex, ri)}
+            />
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {IMPORT_FIELDS.map((f) => (
                 <Field
@@ -277,9 +361,8 @@ function ColumnsStep({
                 Where does each student’s {terms.yearLevel.one.toLowerCase()} come from?
               </legend>
               <div className="mt-2 flex flex-wrap items-center gap-4 text-sm">
-                <label className="flex items-center gap-2">
-                  <input
-                    type="radio"
+                <label className="flex min-h-6 items-center gap-2">
+                  <Radio
                     name={`ys-${i}`}
                     checked={s.yearSource === 'column'}
                     disabled={s.mapping.yearLevel === undefined}
@@ -287,18 +370,16 @@ function ColumnsStep({
                   />{' '}
                   Its own column
                 </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="radio"
+                <label className="flex min-h-6 items-center gap-2">
+                  <Radio
                     name={`ys-${i}`}
                     checked={s.yearSource === 'group'}
                     onChange={() => set({ yearSource: 'group' })}
                   />{' '}
                   The {terms.group.one.toLowerCase()} code (07A is year 7)
                 </label>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="radio"
+                <label className="flex min-h-6 items-center gap-2">
+                  <Radio
                     name={`ys-${i}`}
                     checked={s.yearSource === 'fixed'}
                     onChange={() => set({ yearSource: 'fixed' })}
@@ -327,7 +408,12 @@ function ColumnsStep({
   )
 }
 
-const SEVERITY_ICON = { error: AlertTriangle, warning: AlertTriangle, info: Info }
+// A different shape and word for each, so colour is not the only signal.
+const SEVERITY = {
+  error: { icon: OctagonAlert, word: 'Error' },
+  warning: { icon: AlertTriangle, word: 'Warning' },
+  info: { icon: Info, word: 'Note' }
+}
 
 function CheckStep({
   analysis,
@@ -347,7 +433,12 @@ function CheckStep({
         {problem} Go back and check the columns, or choose the file again.
       </SectionCard>
     )
-  if (!analysis) return <SectionCard title="Checking…">Reading every row…</SectionCard>
+  if (!analysis)
+    return (
+      <SectionCard title="Checking every row…">
+        <Skeleton lines={5} />
+      </SectionCard>
+    )
   const errors = analysis.problems.filter((p) => p.severity === 'error')
   const warnings = analysis.problems.filter((p) => p.severity === 'warning')
   const infos = analysis.problems.filter((p) => p.severity === 'info')
@@ -361,18 +452,16 @@ function CheckStep({
           <fieldset>
             <legend className="text-sm font-semibold">Surnames with de, van, von and so on</legend>
             <div className="mt-2 space-y-1 text-sm">
-              <label className="flex items-center gap-2">
-                <input
-                  type="radio"
+              <label className="flex min-h-6 items-center gap-2">
+                <Radio
                   name="particles"
                   checked={options.particles === 'capital'}
                   onChange={() => onOptions({ ...options, particles: 'capital' })}
                 />{' '}
                 Capitals: De La Rue, Van Bergen
               </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="radio"
+              <label className="flex min-h-6 items-center gap-2">
+                <Radio
                   name="particles"
                   checked={options.particles === 'lower'}
                   onChange={() => onOptions({ ...options, particles: 'lower' })}
@@ -382,9 +471,8 @@ function CheckStep({
             </div>
           </fieldset>
           <label className="flex items-start gap-3 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1 size-4"
+            <Checkbox
+              className="mt-0.5"
               checked={options.wholeSchool}
               onChange={(e) => onOptions({ ...options, wholeSchool: e.target.checked })}
             />
@@ -447,9 +535,14 @@ function CheckStep({
             <CheckCircle2 size={18} aria-hidden /> No problems.
           </p>
         ) : (
-          <ul className="max-h-96 space-y-1.5 overflow-auto text-sm" data-testid="import-problems">
+          <ul
+            className="max-h-96 space-y-1.5 overflow-auto text-sm"
+            data-testid="import-problems"
+            aria-label="Problems"
+            tabIndex={0}
+          >
             {[...errors, ...warnings, ...infos].map((p, i) => {
-              const Icon = SEVERITY_ICON[p.severity]
+              const { icon: Icon, word } = SEVERITY[p.severity]
               return (
                 <li key={i} className="flex gap-2">
                   <Icon
@@ -462,9 +555,10 @@ function CheckStep({
                           ? 'text-warn'
                           : 'text-ink-muted'
                     )}
-                    aria-label={p.severity}
+                    aria-hidden
                   />
                   <span>
+                    <span className="font-semibold">{word}:</span>{' '}
                     {p.fileName && (
                       <span className="text-ink-muted">
                         {p.fileName}
@@ -522,15 +616,18 @@ function Ticklist<T>({
       {items.length === 0 ? (
         <p className="text-sm text-ink-muted">None.</p>
       ) : (
-        <ul className="max-h-80 divide-y divide-line overflow-auto" data-testid={testId}>
+        <ul
+          className="max-h-80 divide-y divide-line overflow-auto"
+          data-testid={testId}
+          // A long list scrolls, so it can be reached by keyboard.
+          tabIndex={0}
+        >
           {items.map((t) => {
             const k = keyOf(t)
             return (
               <li key={k}>
                 <label className="flex cursor-pointer items-start gap-3 py-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 size-4"
+                  <Checkbox
                     checked={selected.has(k)}
                     onChange={(e) => {
                       const next = new Set(selected)
@@ -760,9 +857,7 @@ export function ImportWizard({
     <div className="w-full space-y-6 px-6 py-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-ink-muted">
-            Import students
-          </p>
+          <h1 className="text-3xl font-semibold">Import students</h1>
           {step !== 'done' && (
             <ol className="mt-3 flex flex-wrap items-center gap-2" aria-label="Steps">
               {STEPS.map((s, i) => (
@@ -802,6 +897,9 @@ export function ImportWizard({
             setStep('columns')
           }}
         />
+      )}
+      {step !== 'choose' && step !== 'done' && (
+        <CutOffWarning previews={previews} settings={settings} />
       )}
       {step === 'columns' && (
         <ColumnsStep previews={previews} settings={settings} onChange={setSettings} />
@@ -868,7 +966,6 @@ export function ImportWizard({
           )}
           {step === 'compare' && (
             <Button
-              variant="accent"
               size="lg"
               disabled={busy || !analysis}
               onClick={() => void apply()}

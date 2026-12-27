@@ -1,16 +1,20 @@
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import type { PrivacyView } from '@shared/privacy'
 import type { LockerDb } from './db/db'
 import type { OperatorContext } from './db/context'
 import { readManaged } from './managed'
+import type { PinTries, Preferences } from './prefs/preferences'
 import { revealCode } from './repos/codes'
 import { getSetting, setSetting } from './repos/settings'
 
 // Privacy (SPEC.md 7 item 12, 11): an optional PIN before codes are shown, and how
 // long a shown code stays on screen. The PIN keeps codes from casual view; it is not
 // protection against a determined person who has the file, and Settings says so.
-// After a correct PIN, codes can be shown for 10 minutes on this computer.
+// After a correct PIN, codes can be shown for 10 minutes on this computer. That is only
+// ever in memory. Wrong tries are kept in this computer's preferences and follow the PIN,
+// not the file: closing the file or the app, or making a copy that carries the same PIN
+// (a practice copy has its own file_id), does not hand out fresh guesses.
 
 const KEY = 'privacy'
 const PrivacySchema = z.object({
@@ -18,9 +22,11 @@ const PrivacySchema = z.object({
   autoHideSeconds: z.number().int().min(5).max(600).default(30)
 })
 const UNLOCK_MS = 10 * 60 * 1000
+const MAX_WRONG = 5
+const WAIT_MS = 30_000
 
 let unlockedUntil = 0
-let failures = 0
+/** The wait after too many wrong PINs, whichever file they were typed for. */
 let waitUntil = 0
 let currentFile: string | null = null
 
@@ -29,8 +35,39 @@ export function noteOpenFile(path: string | null): void {
   if (path !== currentFile) {
     currentFile = path
     unlockedUntil = 0
-    failures = 0
   }
+}
+
+/**
+ * Names a PIN's count without giving anything away: the stored hash has its own random
+ * salt, so this differs each time a PIN is set and the hash cannot be got back from it.
+ */
+function triesKey(pinHash: string): string {
+  return createHash('sha256').update(pinHash).digest('hex')
+}
+
+const NO_TRIES: PinTries = { failures: 0, waitUntil: 0 }
+type TriesKeeper = Pick<Preferences, 'pinTries' | 'setPinTries'>
+/** In memory until the preferences are ready (and in tests that need no more). */
+const inMemory = new Map<string, PinTries>()
+let keeper: TriesKeeper = {
+  pinTries: (key) => inMemory.get(key),
+  setPinTries: async (key, t) => {
+    if (t) inMemory.set(key, t)
+    else inMemory.delete(key)
+  }
+}
+
+/** Keeps wrong PIN tries in this computer's preferences. */
+export function keepPinTriesIn(prefs: TriesKeeper): void {
+  keeper = prefs
+}
+
+function saveTries(key: string, tries: PinTries): void {
+  const none = tries.failures === 0 && tries.waitUntil === 0
+  if (none && !keeper.pinTries(key)) return
+  // The count is right in memory at once; a write that fails must not stop the check.
+  keeper.setPinTries(key, none ? null : tries).catch(() => undefined)
 }
 
 function stored(db: LockerDb): z.infer<typeof PrivacySchema> {
@@ -92,19 +129,27 @@ export function shownCode(
  * of testing a guess (unlocking, changing or removing the PIN) waits the same.
  */
 function checkGuess(hash: string, pin: string, wrong: string, now: number): void {
-  if (now < waitUntil)
+  const key = triesKey(hash)
+  const tries = keeper.pinTries(key) ?? NO_TRIES
+  const until = Math.max(waitUntil, tries.waitUntil)
+  if (now < until) {
+    // After the clock is put back a stored wait could be years away: never more than 30
+    // seconds from now, and saved so that it runs down.
+    waitUntil = Math.min(until, now + WAIT_MS)
+    if (waitUntil < until) saveTries(key, { ...tries, waitUntil })
     throw new Error(
       `Too many wrong PINs. Try again in ${Math.ceil((waitUntil - now) / 1000)} seconds.`
     )
+  }
   if (!pinMatches(hash, pin)) {
-    failures++
-    if (failures >= 5) {
-      waitUntil = now + 30_000
-      failures = 0
-    }
+    const failures = tries.failures + 1
+    if (failures >= MAX_WRONG) {
+      waitUntil = now + WAIT_MS
+      saveTries(key, { failures: 0, waitUntil })
+    } else saveTries(key, { failures, waitUntil: 0 })
     throw new Error(wrong)
   }
-  failures = 0
+  saveTries(key, NO_TRIES)
 }
 
 export function unlockCodes(db: LockerDb, pin: string, now = Date.now()): PrivacyView {

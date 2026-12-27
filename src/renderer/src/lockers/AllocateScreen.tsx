@@ -9,29 +9,49 @@ import {
   type RuleOrder
 } from '@shared/allocation'
 import { LOCK_TYPE_INFO } from '@shared/locks'
+import { BankScroller } from '@renderer/components/BankScroller'
 import { Banner } from '@renderer/components/Banner'
 import { Button } from '@renderer/components/Button'
+import { Checkbox } from '@renderer/components/Choice'
 import { Field, SectionCard, Select, TextInput } from '@renderer/components/Field'
+import { Skeleton } from '@renderer/components/Skeleton'
 import { useAction, useCanEdit, useTerms } from '@renderer/lib/appContext'
 import type { Screen } from '@renderer/components/NavRail'
 import { cn } from '@renderer/lib/cn'
+import { leaversWithoutLocker } from '@renderer/lib/leavers'
+import { listText, parseList } from '@renderer/lib/list'
 import { plural } from '@renderer/lib/format'
+import { LOCKER_STATES, lockerState } from '@renderer/lib/lockerState'
 import { call, useRpc } from '@renderer/lib/rpc'
 
 // SPEC.md 4.4: rules, a draft to check and rearrange, then commit.
 
-const GROUP_COLOURS = [
-  '#dceae9',
-  '#fbe5d8',
-  '#e3ecd5',
-  '#e7e0f3',
-  '#fbefcf',
-  '#d9e8f6',
-  '#f6dde6',
-  '#e9e4d8',
-  '#d6efe8',
-  '#f0e3d2'
-]
+/** The group fills from the design system, light and dark. */
+const GROUP_COLOURS = Array.from({ length: 10 }, (_, i) => `var(--color-group-${i + 1})`)
+
+/** A comma-separated list, typed freely and stored as its items. */
+function ListInput({
+  value,
+  onChange,
+  ...rest
+}: {
+  id: string
+  value: string[]
+  placeholder?: string
+  onChange: (items: string[]) => void
+}): React.JSX.Element {
+  const [typed, setTyped] = useState(value.join(', '))
+  return (
+    <TextInput
+      {...rest}
+      value={listText(typed, value)}
+      onChange={(e) => {
+        setTyped(e.target.value)
+        onChange(parseList(e.target.value))
+      }}
+    />
+  )
+}
 
 /** The four order settings, for the usual order and for a line's own order. */
 function OrderFields({
@@ -138,11 +158,6 @@ function PlanEditor({
         return rest
       })
     })
-  const csv = (t: string): string[] =>
-    t
-      .split(',')
-      .map((x) => x.trim())
-      .filter(Boolean)
   return (
     <div className="space-y-6">
       <SectionCard
@@ -195,19 +210,19 @@ function PlanEditor({
                   label={`${terms.yearLevel.many} (blank for all)`}
                   htmlFor={`rule-years-${i}`}
                 >
-                  <TextInput
+                  <ListInput
                     id={`rule-years-${i}`}
-                    value={r.yearLevels.join(', ')}
+                    value={r.yearLevels}
                     placeholder="7"
-                    onChange={(e) => setRule(i, { yearLevels: csv(e.target.value) })}
+                    onChange={(yearLevels) => setRule(i, { yearLevels })}
                   />
                 </Field>
                 <Field label={`${terms.group.many} (blank for all)`} htmlFor={`rule-groups-${i}`}>
-                  <TextInput
+                  <ListInput
                     id={`rule-groups-${i}`}
-                    value={r.groups.join(', ')}
+                    value={r.groups}
                     placeholder="07A, 07B"
-                    onChange={(e) => setRule(i, { groups: csv(e.target.value) })}
+                    onChange={(groups) => setRule(i, { groups })}
                   />
                 </Field>
                 <Field label={`Into ${terms.area.one.toLowerCase()}`} htmlFor={`rule-area-${i}`}>
@@ -285,16 +300,14 @@ function PlanEditor({
             hint="For example HUB"
             htmlFor="plan-last"
           >
-            <TextInput
+            <ListInput
               id="plan-last"
-              value={plan.groupsLast.join(', ')}
-              onChange={(e) => onChange({ ...plan, groupsLast: csv(e.target.value) })}
+              value={plan.groupsLast}
+              onChange={(groupsLast) => onChange({ ...plan, groupsLast })}
             />
           </Field>
           <label className="flex items-center gap-3 self-end pb-2 text-sm">
-            <input
-              type="checkbox"
-              className="size-4"
+            <Checkbox
               checked={plan.accessibleFirst}
               onChange={(e) => onChange({ ...plan, accessibleFirst: e.target.checked })}
             />
@@ -363,7 +376,7 @@ function DraftPreview({
                 <p className="mb-2 text-sm font-semibold">
                   {a.name} · {b.name}
                 </p>
-                <div className="overflow-x-auto">
+                <BankScroller className="p-1">
                   <div
                     className="grid w-max gap-1"
                     style={{ gridTemplateColumns: `repeat(${b.columns ?? 1}, 4.4rem)` }}
@@ -373,45 +386,56 @@ function DraftPreview({
                       const s = ids[0] ? view.students[ids[0]] : undefined
                       const existing = l.holders[0]
                       const blocked = l.status !== 'in_service'
+                      const state = lockerState(l)
                       return (
                         <button
                           key={l.id}
                           disabled={blocked || (!!existing && !s)}
                           onClick={() => click(l.id)}
+                          aria-pressed={picked === l.id}
                           style={{
                             gridRow: l.row ?? undefined,
                             gridColumn: l.column ?? undefined,
                             background: s ? groupColour(s.group) : undefined
                           }}
                           className={cn(
-                            'flex h-16 flex-col items-center justify-center rounded-md border px-1 text-center text-[0.68rem] leading-tight text-[#17222b]',
+                            'relative flex h-16 flex-col items-center justify-center overflow-hidden rounded-(--radius-control) border px-1.5 text-center text-caption leading-tight text-ink',
                             s
-                              ? 'border-black/10'
-                              : existing
-                                ? 'border-line bg-surface-muted text-ink-muted'
-                                : blocked
-                                  ? 'border-bad/30 bg-bad-soft'
+                              ? 'border-line-strong'
+                              : blocked
+                                ? cn('border-line', LOCKER_STATES[state].fill)
+                                : existing
+                                  ? 'border-line bg-surface-muted text-ink-muted'
                                   : 'border-dashed border-line-strong bg-surface text-ink-muted',
                             picked === l.id && 'ring-3 ring-accent'
                           )}
-                          aria-label={`${terms.locker.one} ${l.number}: ${s ? s.name : existing ? existing.name : 'spare'}`}
+                          aria-label={`${terms.locker.one} ${l.number}: ${s ? s.name : existing ? existing.name : LOCKER_STATES[state].key.toLowerCase()}`}
                         >
-                          <span className="stencil text-base leading-none">{l.number}</span>
-                          <span className="mt-0.5 w-full truncate">
-                            {s
-                              ? s.name.split(' ')[0]
-                              : existing
-                                ? existing.name.split(' ')[0]
-                                : blocked
-                                  ? 'out'
-                                  : 'spare'}
+                          {!s && state !== 'spare' && (
+                            <span
+                              aria-hidden
+                              className={cn(
+                                'absolute inset-y-0 left-0 w-1',
+                                LOCKER_STATES[state].stripe
+                              )}
+                            />
+                          )}
+                          <span className="font-display text-base leading-none font-bold">
+                            {l.number}
                           </span>
-                          {s && <span className="opacity-70">{s.groupDisplay}</span>}
+                          {(s ?? existing) && (
+                            <span className="mt-0.5 w-full truncate">
+                              {(s ?? existing)!.name.split(' ')[0]}
+                            </span>
+                          )}
+                          <span className="w-full truncate">
+                            {s ? s.groupDisplay : LOCKER_STATES[state].word}
+                          </span>
                         </button>
                       )
                     })}
                   </div>
-                </div>
+                </BankScroller>
               </div>
             )
           })
@@ -437,11 +461,15 @@ export function AllocateScreen({
   const [assignments, setAssignments] = useState<DraftAssignment[]>([])
   const [issueCodes, setIssueCodes] = useState(true)
   const { data: allLockers } = useRpc('lockers.list', {})
+  const { data: flagged } = useRpc('students.list', { filter: 'possible_leavers' })
+  const [includeLeavers, setIncludeLeavers] = useState(false)
   const [result, setResult] = useState<{ assigned: number; codes: number } | null>(null)
   const p = plan ?? saved
 
-  if (!p) return <div className="px-6 py-8">Loading…</div>
+  if (!p) return <Skeleton lines={8} className="px-6 py-8" />
   const excluded = view?.draft.skipped.filter((s) => s.reason === 'excluded').length ?? 0
+  const leavers = leaversWithoutLocker(flagged ?? [])
+  const leftOut = view?.draft.skipped.filter((s) => s.reason === 'possible_leaver').length ?? 0
   const noRule = view?.draft.skipped.filter((s) => s.reason === 'no_rule').length ?? 0
   // The tick box only means something when a locker in the draft takes a code.
   // While the list is still loading, keep showing it.
@@ -468,7 +496,7 @@ export function AllocateScreen({
             <Button size="lg" onClick={() => onNavigate('print')}>
               Print labels
             </Button>
-            <Button size="lg" onClick={() => onNavigate('letters')}>
+            <Button size="lg" variant="secondary" onClick={() => onNavigate('letters')}>
               Print letters
             </Button>
             <Button size="lg" variant="secondary" onClick={onDone}>
@@ -497,13 +525,38 @@ export function AllocateScreen({
 
       <PlanEditor plan={p} onChange={(next) => (setPlan(next), setView(null))} />
 
+      {leavers > 0 && (
+        <div className="card flex flex-wrap items-center gap-4 p-5" data-testid="leavers-choice">
+          <p className="min-w-[16rem] flex-1 text-sm" id="leavers-why">
+            <strong>
+              {plural(leavers, 'possible leaver')} {includeLeavers ? 'included' : 'left out'}.
+            </strong>{' '}
+            {leavers === 1 ? 'They were' : 'These students were'} not in your latest import. Check
+            them on the Students screen, under Possible leavers.
+          </p>
+          <label className="flex items-center gap-3 text-sm font-semibold">
+            <Checkbox
+              checked={includeLeavers}
+              aria-describedby="leavers-why"
+              data-testid="include-leavers"
+              onChange={(e) => (setIncludeLeavers(e.target.checked), setView(null))}
+            />
+            Include possible leavers
+          </label>
+        </div>
+      )}
+
       <div className="flex flex-wrap justify-end gap-2">
         <Button
           size="lg"
+          variant={view ? 'secondary' : 'primary'}
           data-testid="make-draft"
           onClick={() =>
             void act(async () => {
-              const v = await call('allocation.draft', { plan: p })
+              const v = await call('allocation.draft', {
+                plan: p,
+                includePossibleLeavers: includeLeavers
+              })
               setView(v)
               setAssignments(v.draft.assignments)
             })
@@ -517,7 +570,7 @@ export function AllocateScreen({
         <>
           <SectionCard
             title="Summary"
-            description={`${plural(assignments.length, 'student')} placed. ${excluded > 0 ? `${excluded} never get a ${terms.locker.one.toLowerCase()} (exclusions). ` : ''}${noRule > 0 ? `${noRule} match no line above. ` : ''}`}
+            description={`${plural(assignments.length, 'student')} placed. ${excluded > 0 ? `${excluded} never get a ${terms.locker.one.toLowerCase()} (exclusions). ` : ''}${leftOut > 0 ? `${plural(leftOut, 'possible leaver')} left out. ` : ''}${noRule > 0 ? `${noRule} match no line above. ` : ''}`}
           >
             <table className="w-full text-sm">
               <thead className="text-left text-ink-muted">
@@ -566,12 +619,7 @@ export function AllocateScreen({
           <div className="card flex flex-wrap items-center justify-between gap-4 p-5">
             {anyTakesCode ? (
               <label className="flex items-center gap-3 text-sm">
-                <input
-                  type="checkbox"
-                  className="size-4"
-                  checked={issueCodes}
-                  onChange={(e) => setIssueCodes(e.target.checked)}
-                />
+                <Checkbox checked={issueCodes} onChange={(e) => setIssueCodes(e.target.checked)} />
                 Issue a code to each {terms.locker.one.toLowerCase()} now (from this year’s code set
                 when there is one)
               </label>
@@ -583,7 +631,6 @@ export function AllocateScreen({
                 <Shuffle size={16} aria-hidden /> Back to the draft as made
               </Button>
               <Button
-                variant="accent"
                 size="lg"
                 disabled={!canEdit || assignments.length === 0}
                 data-testid="commit-allocation"

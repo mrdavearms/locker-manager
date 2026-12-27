@@ -1,6 +1,6 @@
 # Locker Manager: guide for school IT
 
-_Last updated: 18 October 2026 (version 0.11.3)._
+_Last updated: 26 December 2026._
 
 ## What it is
 
@@ -124,6 +124,11 @@ copied anywhere: their rows go into the data file only when the operator applies
 Nothing is sent over the network. Column choices are remembered in the data file, keyed by
 the export's heading row.
 
+The import reads up to 20,000 rows from each file, sheet or pasted table. If there are more,
+or the rest cannot be checked, the app warns that students may be missing and lists no
+possible leavers for that import. Staff can split the list into smaller files, or save a
+short list that only looks long as CSV and import that.
+
 ## The data file
 
 Each school has one data file ending in `.lockers`: a SQLite database (journal mode
@@ -146,6 +151,21 @@ than a day are removed the next time the file is opened.
 | `Locker Manager backups/Locker data/` | The version replaced by each save, with dated names. |
 | `Locker data-COMPUTER.lockers`, `Locker data (1).lockers` | Copies made by a sync service. The app finds these and asks the operator to compare. |
 
+### Shared folder permissions
+
+Give access only to staff who should see lock codes: anyone who can read the folder can copy
+the data file and its backups.
+
+| Who | Needs, on the folder holding the data file and everything inside it |
+|---|---|
+| Staff who make changes | Read, create, change, rename and delete (on a Windows share, **Modify**) |
+| Staff who only look things up | Read |
+
+Editors need delete as well as write: each save replaces the data file with a new copy, the
+`.lock` file is removed when the file is closed, and old backups are removed. They also need
+to create folders, for `Locker Manager backups`. A person with read access only cannot write
+the edit lock, so the app warns them and opens the file read-only.
+
 ### One editor at a time
 
 The first person to open the file edits; everyone else is read-only and sees who is
@@ -161,6 +181,11 @@ first and shows that person a comparison; nothing is lost.
 
 ### OneDrive and other sync services
 
+- A computer that is offline, or slow to sync, does not see other people's edit lock. Two
+  people can then change the file, and the sync service may keep both as separate copies.
+  Changes are then split between files until someone compares them. The app looks for copies
+  with the usual names (see the table above), so tell staff not to rename or make copies of
+  the data file in that folder.
 - Keep the file in a folder that is set to **Always keep on this device** on computers
   where it is used often. The app detects a placeholder that has not downloaded (zero bytes
   or a partial file) and asks the operator to wait, rather than opening it.
@@ -239,7 +264,8 @@ kept as a named backup first.
 - The whole-file export is an Excel workbook with a "Read me" sheet, a "Lockers" summary,
   one sheet per database table, and a "Files" sheet holding pictures in base64 pieces. The
   key that protects codes in the data file is never exported. Codes are included as plain
-  text only if the person exporting ticks the box. Rebuilding a data file from the workbook
+  text only if the person exporting ticks the box. Without codes, the PIN setting is left out too.
+  Rebuilding a data file from the workbook
   makes a new file with its own identity and a new key; the original data file is not
   touched.
 - Pictures for letters are stored inside the data file (PNG, JPEG or SVG, up to 3 MB each).
@@ -253,6 +279,13 @@ ordinary users cannot change:
 |---|---|
 | Windows | `C:\ProgramData\Locker Manager\managed.json` |
 | macOS | `/Library/Application Support/Locker Manager/managed.json` |
+
+**On Windows, create and lock this folder.** With an administrator account, create
+`C:\ProgramData\Locker Manager\`, even if you have no settings to fix yet. In its security
+settings, turn off inherited permissions, give Administrators and SYSTEM full control, and
+give Users **Read & execute** only. Then ordinary users can read the folder but cannot put a
+settings file or a registration key there. If the folder already exists, check who owns it
+and what is in it.
 
 The app always reads this exact path. It does not follow a changed `%ProgramData%`
 variable, and an installed copy ignores any other way of pointing it elsewhere, so users
@@ -314,7 +347,9 @@ the data file.
 ## Privacy settings in the data file
 
 - **PIN for codes**: stored as a salted scrypt hash, never the PIN. After five wrong tries the
-  app waits 30 seconds before the next try. A correct PIN lasts 10 minutes, in memory only, on that computer.
+  app waits 30 seconds before the next try. Wrong tries are counted for each PIN in this computer's
+  `preferences.json` (never the PIN or its hash), so a restart or a practice copy does not
+  clear them; deleting that file does. A correct PIN lasts 10 minutes, in memory only, on that computer.
 - **Hide codes after**: 10 seconds to 2 minutes, 30 seconds by default.
 - Codes in the file are encrypted with AES-256-GCM using a key kept in the same file. This
   stops casual reading of the file in a database tool. It does not protect against someone
@@ -351,7 +386,7 @@ to the shortcut that starts Locker Manager.
 
 | What | Windows | macOS |
 |---|---|---|
-| Preferences (operator name, recent files with school names, appearance, update choices, copies the user chose to ignore, start-up counts, whether the tour and getting-started list were seen or hidden) | `%AppData%\Locker Manager\preferences.json` | `~/Library/Application Support/Locker Manager/preferences.json` |
+| Preferences (operator name, recent files with school names, appearance, update choices, copies the user chose to ignore, start-up counts, wrong PIN tries, whether the tour and getting-started list were seen or hidden) | `%AppData%\Locker Manager\preferences.json` | `~/Library/Application Support/Locker Manager/preferences.json` |
 | Practice copy (replaced each time practice starts) | `%AppData%\Locker Manager\Practice\` | `~/Library/Application Support/Locker Manager/Practice/` |
 | Demo school (rebuilt every time it is opened) | `%AppData%\Locker Manager\Demo\` | `~/Library/Application Support/Locker Manager/Demo/` |
 

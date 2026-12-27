@@ -21,7 +21,7 @@
   --color-ink: #17222b;
   --color-ink-muted: #56616b;
   --color-line: #ddd5c6;
-  --color-line-strong: #c4baa7;
+  --color-line-strong: #8a8376;
 
   --color-brand: #0e4a57;
   --color-brand-strong: #0a3640;
@@ -48,6 +48,73 @@
   --animate-rise: rise 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-fade: fade 300ms ease-out both;
   --animate-dial: dial 900ms cubic-bezier(0.3, 1.4, 0.4, 1) both;
+  /* A dialog and the veil behind it. */
+  --animate-pop: pop var(--duration-base) var(--ease-enamel) both;
+  --animate-veil: fade var(--duration-base) ease-out both;
+}
+
+/* The design tokens (docs/design-system.md). "static" keeps every one in the built
+   CSS, so a screen can use var(--...) before any utility class does. */
+@theme static {
+  /* Type scale. Named by job, so nothing here changes Tailwind's own text-sm and friends. */
+  --text-caption: 12px;
+  --text-small: 13px;
+  --text-label: 14px;
+  --text-body: 15.5px;
+  --text-lead: 18px;
+  --text-title: 22px;
+  --text-heading: 28px;
+  --text-display: 38px;
+
+  /* Radii. --radius-card (16px) is declared above. */
+  --radius-chip: 6px;
+  --radius-control: 10px;
+  --radius-panel: 28px;
+  --radius-pill: 9999px;
+
+  --ease-enamel: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* Focus and selection are the only jobs orange does, besides the dial. */
+  --color-selected: var(--color-accent-soft);
+
+  /* Locker states: a tile fill and a stripe. Built from the colours above, so each
+     follows dark mode and high contrast. */
+  --color-locker-spare: var(--color-surface);
+  --color-locker-spare-edge: var(--color-line-strong);
+  --color-locker-held: var(--color-brand-soft);
+  --color-locker-held-edge: var(--color-brand);
+  --color-locker-reserved: var(--color-warn-soft);
+  --color-locker-reserved-edge: var(--color-warn);
+  --color-locker-out: var(--color-bad-soft);
+  --color-locker-out-edge: var(--color-bad);
+
+  /* Ten fills that tell groups apart. Dark pairs are below. Always with --color-ink
+     text, and always with the group's name: colour is never the only signal. */
+  --color-group-1: #dceae9;
+  --color-group-2: #fbe5d8;
+  --color-group-3: #e3ecd5;
+  --color-group-4: #e7e0f3;
+  --color-group-5: #fbefcf;
+  --color-group-6: #d9e8f6;
+  --color-group-7: #f6dde6;
+  --color-group-8: #e9e4d8;
+  --color-group-9: #d6efe8;
+  --color-group-10: #f0e3d2;
+}
+
+/* Spacing and motion. Plain variables: a --spacing-md in the theme would silently
+   redefine classes such as max-w-md. */
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --duration-quick: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 360ms;
 }
 
 @keyframes rise {
@@ -68,6 +135,16 @@
     opacity: 1;
   }
 }
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
 @keyframes dial {
   from {
     transform: rotate(-120deg);
@@ -85,7 +162,7 @@
     --color-ink: #ece7dc;
     --color-ink-muted: #a7b0b5;
     --color-line: #29363e;
-    --color-line-strong: #3a4a53;
+    --color-line-strong: #67747b;
     --color-brand: #6cc3cf;
     --color-brand-strong: #9ad8e0;
     --color-brand-soft: #16343a;
@@ -102,6 +179,16 @@
     --color-bad-soft: #3d1c18;
     --shadow-card: 0 1px 0 rgb(0 0 0 / 0.3), 0 12px 30px -18px rgb(0 0 0 / 0.8);
     --shadow-lift: 0 2px 0 rgb(0 0 0 / 0.3), 0 18px 40px -20px rgb(0 0 0 / 0.9);
+    --color-group-1: #16383b;
+    --color-group-2: #43281a;
+    --color-group-3: #283a1f;
+    --color-group-4: #302a47;
+    --color-group-5: #3d3010;
+    --color-group-6: #1b3048;
+    --color-group-7: #43202f;
+    --color-group-8: #35322a;
+    --color-group-9: #123a30;
+    --color-group-10: #3e2f1d;
   }
 }
 
@@ -111,7 +198,7 @@
   --color-ink-muted: #2b3238;
   --color-line: #8a8170;
   --color-line-strong: #4d473c;
-  --color-surface-muted: #e4ddcf;
+  --color-surface-muted: #e7e1d4;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-contrast='high'] {
@@ -119,6 +206,7 @@
     --color-ink-muted: #d6dde1;
     --color-line: #6b7d87;
     --color-line-strong: #9fb0b9;
+    --color-surface-muted: #1e2a31;
   }
 }
 
@@ -126,9 +214,47 @@
   *,
   *::before,
   *::after {
-    animation-duration: 1ms !important;
-    animation-delay: 0ms !important;
-    transition-duration: 1ms !important;
+    /* Off, not shortened: see tests/renderer/reducedMotion.test.ts. */
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Form controls in the house colours. color-scheme makes the parts Chromium draws
+   itself (boxes, drop-down lists, scrollbars) follow dark mode too. */
+:root {
+  color-scheme: light dark;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--color-brand);
+}
+
+select:not([multiple]):not([size]) {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-brand) 50%),
+    linear-gradient(135deg, var(--color-brand) 50%, transparent 50%);
+  background-position:
+    right 18px center,
+    right 12px center;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+}
+
+select:not([multiple]):not([size]):disabled {
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-ink-muted) 50%),
+    linear-gradient(135deg, var(--color-ink-muted) 50%, transparent 50%);
+}
+
+/* Forced colours drop background pictures, so give the system's own arrow back. */
+@media (forced-colors: active) {
+  select:not([multiple]):not([size]) {
+    appearance: auto;
+    background-image: none;
   }
 }
 
@@ -157,6 +283,17 @@ h3,
   outline: 3px solid var(--color-accent);
   outline-offset: 2px;
   border-radius: 6px;
+}
+
+/* The orange ring is too faint on the teal enamel, so inside a panel it is light. */
+.bg-panel :focus-visible {
+  outline-color: var(--color-on-panel);
+}
+
+/* The bar along the bottom is sticky: scroll far enough that it never covers the
+   control that has the focus. */
+html {
+  scroll-padding-bottom: 4.5rem;
 }
 
 .card {

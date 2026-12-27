@@ -1,21 +1,32 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeftRight, DoorOpen, KeyRound, Mail, MoveRight, UserMinus } from 'lucide-react'
+import { ArrowLeftRight, DoorOpen, KeyRound, Lock, Mail, MoveRight, UserMinus } from 'lucide-react'
 import type { StudentView } from '@shared/students'
 import { Button } from '@renderer/components/Button'
+import { Checkbox } from '@renderer/components/Choice'
 import { CodeBoxes, CodeReveal } from '@renderer/components/CodeReveal'
 import { Field, Select, TextInput } from '@renderer/components/Field'
 import { Modal } from '@renderer/components/Modal'
 import { QuickFind } from '@renderer/components/QuickFind'
+import { WhyNot } from '@renderer/components/WhyNot'
 import { useCodeGate } from '@renderer/components/PinGate'
 import {
   useAction,
   useCanEdit,
+  useChangesLockedReason,
   useLockedReason,
   useNotify,
   useTerms
 } from '@renderer/lib/appContext'
 import { plural } from '@renderer/lib/format'
-import { LOCK_TYPE_INFO } from '@shared/locks'
+import {
+  LOCK_TYPE_INFO,
+  LOCK_TYPES,
+  type LockDefaults,
+  type LockType,
+  type OldLockOutcome
+} from '@shared/locks'
+import { CodeShapeFields } from '@renderer/settings/LocksForm'
+import { replacementLock, type CurrentLock } from '@renderer/lib/replacementLock'
 import { call, useRpc } from '@renderer/lib/rpc'
 
 export type LockerIntent = 'assign' | 'leave' | 'recode' | 'move' | 'swap' | 'moveOrSwap' | null
@@ -71,6 +82,284 @@ export function IssuedDialog({
   )
 }
 
+/**
+ * A fixed-code padlock's code comes with it (SPEC.md 4.5), so a new code means a new
+ * padlock: staff type in its code and serial. Typing a code in is not recorded as
+ * showing it, but the school's PIN still applies.
+ */
+export function RecordPadlockDialog({
+  lockerId,
+  lockerNumber,
+  lockId,
+  lockSerial,
+  replacing,
+  onClose
+}: {
+  lockerId: string
+  lockerNumber: string
+  lockId: string
+  /** The serial on record now. */
+  lockSerial: string | null
+  /** True when the locker already has a padlock with a code recorded. */
+  replacing: boolean
+  onClose: () => void
+}): React.JSX.Element {
+  const terms = useTerms()
+  const act = useAction()
+  const notify = useNotify()
+  const gate = useCodeGate()
+  const [code, setCode] = useState('')
+  const [serial, setSerial] = useState('')
+  // As it was when the dialog opened: the change is refused if that lock has since gone.
+  const [shown] = useState({ lockId, serial: lockSerial })
+  const locker = terms.locker.one.toLowerCase()
+  return (
+    <Modal
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={
+        replacing
+          ? `Record the new padlock for ${locker} ${lockerNumber}`
+          : `Record the padlock’s code for ${locker} ${lockerNumber}`
+      }
+      description={
+        replacing
+          ? 'This padlock’s code cannot change. Put a different padlock on, then type its code and serial here. The old code stays in the history.'
+          : 'This padlock’s code comes with it. Type the code and serial from its tag or box.'
+      }
+      testId="record-padlock"
+    >
+      <div className="grid gap-4">
+        <Field label="Code" hint="The numbers on the padlock’s tag." htmlFor="padlock-code">
+          <TextInput
+            id="padlock-code"
+            autoFocus
+            autoComplete="off"
+            inputMode="numeric"
+            value={code}
+            maxLength={20}
+            onChange={(e) => setCode(e.target.value)}
+          />
+        </Field>
+        <Field
+          label="Serial (optional)"
+          hint={
+            shown.serial
+              ? `On record now: ${shown.serial}. Leaving this blank removes it.`
+              : undefined
+          }
+          htmlFor="padlock-serial"
+        >
+          <TextInput
+            id="padlock-serial"
+            autoComplete="off"
+            value={serial}
+            maxLength={60}
+            onChange={(e) => setSerial(e.target.value)}
+          />
+        </Field>
+      </div>
+      <WhyNot id="padlock-why-not" className="mt-4 text-right">
+        {code.trim().length === 0 && 'Type the code first.'}
+      </WhyNot>
+      <div className="mt-6 flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          disabled={code.trim().length === 0}
+          aria-describedby={code.trim().length === 0 ? 'padlock-why-not' : undefined}
+          data-testid="confirm-record-padlock"
+          onClick={() =>
+            void act(async () => {
+              if (!(await gate())) return
+              await call('codes.setFixed', {
+                lockerId,
+                lockId: shown.lockId,
+                code,
+                serial: serial.trim() || null
+              })
+              onClose()
+              notify(`New padlock recorded for ${locker} ${lockerNumber}.`)
+            })
+          }
+        >
+          {replacing ? 'Record the new padlock' : 'Record the code'}
+        </Button>
+      </div>
+    </Modal>
+  )
+}
+
+const OLD_LOCK_CHOICES: Record<OldLockOutcome, string> = {
+  lost: 'It is lost',
+  broken: 'It was cut off or is broken',
+  retired: 'It was swapped for another lock'
+}
+
+/** A lost, cut or swapped lock on one locker: what became of the old one, and the new one. */
+export function ReplaceLockDialog({
+  lockerId,
+  lockerNumber,
+  lockId,
+  now,
+  held,
+  onClose
+}: {
+  lockerId: string
+  lockerNumber: string
+  lockId: string
+  /** The lock on the locker now: the new one starts the same. */
+  now: CurrentLock
+  /** True when a student holds the locker, so a new code is issued for them. */
+  held: boolean
+  onClose: () => void
+}): React.JSX.Element {
+  const terms = useTerms()
+  const act = useAction()
+  const notify = useNotify()
+  const gate = useCodeGate()
+  const { data: usual } = useRpc('locks.defaults.get', {})
+  // As it was when the dialog opened: the change is refused if that lock has since gone.
+  const [shownLockId] = useState(lockId)
+  const [old, setOld] = useState<OldLockOutcome | ''>('')
+  const [chosen, setChosen] = useState<LockDefaults | null>(null)
+  const [code, setCode] = useState('')
+  const [serial, setSerial] = useState('')
+  const [issued, setIssued] = useState<{ code: string | null } | null>(null)
+  const locker = terms.locker.one.toLowerCase()
+  const lock = chosen ?? replacementLock(now, usual)
+  const info = LOCK_TYPE_INFO[lock.type]
+  const fixed = info.hasCode && !info.codeSettable
+  if (issued)
+    return (
+      <IssuedDialog
+        title="Lock replaced: new code issued"
+        code={issued.code}
+        lockerNumber={lockerNumber}
+        onClose={onClose}
+      />
+    )
+  return (
+    <Modal
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={`Replace the lock on ${locker} ${lockerNumber}`}
+      description="For a lock that is lost, cut off or swapped. The old lock and its code stay in the history."
+      testId="replace-lock"
+    >
+      <div className="grid gap-4">
+        <Field label="What happened to the old lock?" htmlFor="replace-old">
+          <Select
+            id="replace-old"
+            autoFocus
+            value={old}
+            onChange={(e) => setOld(e.target.value as OldLockOutcome | '')}
+          >
+            <option value="">Choose…</option>
+            {Object.entries(OLD_LOCK_CHOICES).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Kind of new lock" hint={info.description} htmlFor="replace-type">
+          <Select
+            id="replace-type"
+            value={lock.type}
+            onChange={(e) => setChosen({ ...lock, type: e.target.value as LockType })}
+          >
+            {LOCK_TYPES.filter((t) => t !== 'none').map((t) => (
+              <option key={t} value={t}>
+                {LOCK_TYPE_INFO[t].name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {info.hasCode && (
+          <div className="grid gap-4 md:grid-cols-2">
+            <CodeShapeFields value={lock} onChange={setChosen} idPrefix="replace" />
+          </div>
+        )}
+        {fixed && (
+          <Field
+            label="Code (optional)"
+            hint="The numbers on the padlock’s tag. You can record it later."
+            htmlFor="replace-code"
+          >
+            <TextInput
+              id="replace-code"
+              autoComplete="off"
+              inputMode="numeric"
+              value={code}
+              maxLength={20}
+              onChange={(e) => setCode(e.target.value)}
+            />
+          </Field>
+        )}
+        <Field label="Serial (optional)" htmlFor="replace-serial">
+          <TextInput
+            id="replace-serial"
+            autoComplete="off"
+            value={serial}
+            maxLength={60}
+            onChange={(e) => setSerial(e.target.value)}
+          />
+        </Field>
+      </div>
+      {info.codeSettable && (
+        <p className="mt-4 text-sm text-ink-muted">
+          Set the new lock to 0 0 0 0 before you put it on.{' '}
+          {held
+            ? 'The app then issues a new code for the student to set.'
+            : `It gets a code when someone is given the ${locker}.`}
+        </p>
+      )}
+      {info.keyed && (
+        <p className="mt-4 text-sm text-ink-muted">
+          The new lock starts with no key number and no keys out. Add them in the {locker}
+          ’s panel on the {terms.locker.many} screen.
+        </p>
+      )}
+      <WhyNot id="replace-why-not" className="mt-4 text-right">
+        {old === '' && 'Choose what happened to the old lock first.'}
+      </WhyNot>
+      <div className="mt-6 flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          disabled={old === ''}
+          aria-describedby={old === '' ? 'replace-why-not' : undefined}
+          data-testid="confirm-replace-lock"
+          onClick={() =>
+            void act(async () => {
+              if (old === '') return
+              // A code typed for a fixed padlock, then a different kind chosen, is dropped.
+              const typed = fixed ? code.trim() || null : null
+              if (typed && !(await gate())) return
+              const r = await call('locks.replace', {
+                lockerId,
+                lockId: shownLockId,
+                old,
+                lock,
+                code: typed,
+                serial: serial.trim() || null
+              })
+              notify(`Lock replaced on ${locker} ${lockerNumber}.`, { undo: true })
+              if (r.issued) setIssued({ code: r.code })
+              else onClose()
+            })
+          }
+        >
+          Replace the lock
+        </Button>
+      </div>
+    </Modal>
+  )
+}
+
 /** Chooses a free locker: the suggested one first, then any other. */
 function LockerChooser({
   studentId,
@@ -117,6 +406,16 @@ function LockerChooser({
   )
 }
 
+/** Why a locker cannot be given yet, under the dialog's choice. */
+function ChooserWhyNot({ lockerId }: { lockerId: string | null }): React.JSX.Element | null {
+  const terms = useTerms()
+  return (
+    <WhyNot id="chooser-why-not" className="mt-4 text-right">
+      {!lockerId && `Choose a spare ${terms.locker.one.toLowerCase()} first.`}
+    </WhyNot>
+  )
+}
+
 /** Everything that can happen to a student's locker, in one card (SPEC.md 4.4 and 4.5). */
 export function StudentLockerCard({
   s,
@@ -129,13 +428,19 @@ export function StudentLockerCard({
 }): React.JSX.Element {
   const terms = useTerms()
   const canEdit = useCanEdit()
+  // The panel this card sits in shows the line the buttons point at.
+  const whyId = canEdit ? undefined : 'student-locked'
   const act = useAction()
   const notify = useNotify()
   const { data: allLockers } = useRpc('lockers.list', {})
   // Show code only where the lock can hold a code (not keyed, no lock, or a lock-free locker).
-  const lockType = allLockers?.find((l) => l.id === s.locker?.id)?.lockType ?? null
+  const lockerRow = allLockers?.find((l) => l.id === s.locker?.id)
+  const lockType = lockerRow?.lockType ?? null
   const lockHasCode = lockType !== null && LOCK_TYPE_INFO[lockType].hasCode
+  // A fixed-code padlock cannot be given a new code: New code records a new padlock.
+  const fixedPadlock = lockHasCode && !LOCK_TYPE_INFO[lockType!].codeSettable
   const [dialog, setDialog] = useState<LockerIntent>(intent)
+  const [replacingLock, setReplacingLock] = useState(false)
   const [lockerId, setLockerId] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [swapWith, setSwapWith] = useState<{ id: string; name: string; number: string } | null>(
@@ -177,6 +482,7 @@ export function StudentLockerCard({
               size="sm"
               variant="secondary"
               disabled={!canEdit}
+              aria-describedby={whyId}
               onClick={() => setDialog('move')}
             >
               <MoveRight size={15} aria-hidden /> Move…
@@ -185,6 +491,7 @@ export function StudentLockerCard({
               size="sm"
               variant="secondary"
               disabled={!canEdit}
+              aria-describedby={whyId}
               onClick={() => setDialog('swap')}
             >
               <ArrowLeftRight size={15} aria-hidden /> Swap…
@@ -193,14 +500,28 @@ export function StudentLockerCard({
               size="sm"
               variant="secondary"
               disabled={!canEdit}
+              aria-describedby={whyId}
               onClick={() => setDialog('recode')}
             >
               <KeyRound size={15} aria-hidden /> New code…
             </Button>
+            {lockType !== null && lockType !== 'none' && (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!canEdit}
+                aria-describedby={whyId}
+                data-testid="replace-lock-open"
+                onClick={() => setReplacingLock(true)}
+              >
+                <Lock size={15} aria-hidden /> Replace this lock…
+              </Button>
+            )}
             <Button
               size="sm"
               variant="secondary"
               disabled={!canEdit}
+              aria-describedby={whyId}
               onClick={() => setDialog('leave')}
             >
               <UserMinus size={15} aria-hidden /> Has left…
@@ -217,11 +538,26 @@ export function StudentLockerCard({
           {s.active && (
             <Button
               size="sm"
+              variant="secondary"
               disabled={!canEdit}
+              aria-describedby={whyId}
               onClick={() => setDialog('assign')}
               data-testid="give-locker"
             >
               Give a {terms.locker.one.toLowerCase()}…
+            </Button>
+          )}
+          {/* A possible leaver has the same choice further down, beside Still enrolled. */}
+          {s.active && !s.notInImportSince && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!canEdit}
+              aria-describedby={whyId}
+              onClick={() => setDialog('leave')}
+              data-testid="left-no-locker"
+            >
+              <UserMinus size={15} aria-hidden /> Has left…
             </Button>
           )}
         </div>
@@ -235,12 +571,14 @@ export function StudentLockerCard({
           description="They get the locker and a code for its lock."
         >
           <LockerChooser studentId={s.id} value={lockerId} onChange={setLockerId} />
+          <ChooserWhyNot lockerId={lockerId} />
           <div className="mt-6 flex justify-end gap-2">
             <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
             <Button
               disabled={!lockerId}
+              aria-describedby={lockerId ? undefined : 'chooser-why-not'}
               data-testid="confirm-assign"
               onClick={() =>
                 void act(async () => {
@@ -277,12 +615,14 @@ export function StudentLockerCard({
               />
             </Field>
           </div>
+          <ChooserWhyNot lockerId={lockerId} />
           <div className="mt-6 flex justify-end gap-2">
             <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
             <Button
               disabled={!lockerId}
+              aria-describedby={lockerId ? undefined : 'chooser-why-not'}
               onClick={() =>
                 void act(async () => {
                   const r = await call('student.move', {
@@ -384,7 +724,27 @@ export function StudentLockerCard({
           </div>
         </Modal>
       )}
-      {dialog === 'recode' && s.locker && (
+      {replacingLock && s.locker && lockType !== null && lockerRow?.lockId && (
+        <ReplaceLockDialog
+          lockerId={s.locker.id}
+          lockerNumber={s.locker.number}
+          lockId={lockerRow.lockId}
+          now={{ ...lockerRow, lockType }}
+          held
+          onClose={() => setReplacingLock(false)}
+        />
+      )}
+      {dialog === 'recode' && s.locker && fixedPadlock && lockerRow?.lockId && (
+        <RecordPadlockDialog
+          lockerId={s.locker.id}
+          lockerNumber={s.locker.number}
+          lockId={lockerRow.lockId}
+          lockSerial={lockerRow.lockSerial}
+          replacing={lockerRow.codeStatus !== 'reset_no_code'}
+          onClose={close}
+        />
+      )}
+      {dialog === 'recode' && s.locker && !fixedPadlock && (
         <Modal
           open
           onOpenChange={(o) => !o && close()}
@@ -401,12 +761,16 @@ export function StudentLockerCard({
               placeholder="For example, a friend saw the code"
             />
           </Field>
+          <WhyNot id="recode-why-not" className="mt-4 text-right">
+            {reason.trim().length < 3 && 'Type why first (at least 3 letters).'}
+          </WhyNot>
           <div className="mt-6 flex justify-end gap-2">
             <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
             <Button
               disabled={reason.trim().length < 3}
+              aria-describedby={reason.trim().length < 3 ? 'recode-why-not' : undefined}
               onClick={() =>
                 void act(async () => {
                   const r = await call('codes.recode', { lockerId: s.locker!.id, reason })
@@ -468,6 +832,33 @@ export function StudentLockerCard({
           </div>
         </Modal>
       )}
+      {dialog === 'leave' && !s.locker && s.active && (
+        <Modal
+          open
+          onOpenChange={(o) => !o && close()}
+          title={`${s.displayName} has left`}
+          description={`They hold no ${terms.locker.one.toLowerCase()}, so nothing else changes. Their record stays in the file, under Left.`}
+        >
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={close}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              data-testid="confirm-left"
+              onClick={() =>
+                void act(async () => {
+                  await call('student.confirmLeft', { id: s.id })
+                  close()
+                  notify(`${s.displayName} has left.`, { undo: true })
+                })
+              }
+            >
+              Confirm they have left
+            </Button>
+          </div>
+        </Modal>
+      )}
       {issued && (
         <IssuedDialog
           title={issued.title}
@@ -491,6 +882,7 @@ export function ResetList({
 }): React.JSX.Element | null {
   const terms = useTerms()
   const canEdit = useCanEdit()
+  const locked = useChangesLockedReason()
   const act = useAction()
   const notify = useNotify()
   const gate = useCodeGate()
@@ -553,17 +945,19 @@ export function ResetList({
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button
           size="sm"
-          variant="secondary"
+          variant="ghost"
           onClick={() => setTicked(new Set(resettable.map((t) => t.lockId)))}
         >
           Tick all
         </Button>
-        <Button size="sm" variant="secondary" onClick={() => setTicked(new Set())}>
+        <Button size="sm" variant="ghost" onClick={() => setTicked(new Set())}>
           Untick all
         </Button>
         <Button
           size="sm"
+          variant="secondary"
           disabled={!canEdit || chosen.length === 0}
+          aria-describedby={!canEdit || chosen.length === 0 ? 'reset-why-not' : undefined}
           onClick={() =>
             void act(async () => {
               const n = await call('codes.resetDoneMany', { lockIds: chosen })
@@ -580,21 +974,25 @@ export function ResetList({
           </Button>
         )}
       </div>
+      <WhyNot id="reset-why-not" className="mt-2">
+        {!canEdit ? locked : chosen.length === 0 && 'Tick the locks you have reset to mark them.'}
+      </WhyNot>
       <ul className="mt-4 divide-y divide-line">
         {tasks.map((t) => (
           <li key={t.lockId} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
             {t.status === 'reset_no_code' ? (
-              <span className="size-4" aria-hidden />
+              <span className="size-6" aria-hidden />
             ) : (
-              <input
-                type="checkbox"
-                className="size-4"
+              <Checkbox
+                className="size-6"
                 aria-label={`${terms.locker.one} ${t.lockerNumber ?? 'spare'} is reset`}
                 checked={ticked.has(t.lockId)}
                 onChange={(e) => toggle(t.lockId, e.target.checked)}
               />
             )}
-            <span className="stencil w-16 text-2xl leading-none">{t.lockerNumber ?? '?'}</span>
+            <span className="w-16 font-display text-2xl leading-none font-bold">
+              {t.lockerNumber ?? '?'}
+            </span>
             <span className="flex-1">
               {t.holder ?? `Spare ${terms.locker.one.toLowerCase()}`}
               <span className="block text-ink-muted">
@@ -608,7 +1006,9 @@ export function ResetList({
             {t.status === 'reset_no_code' && t.lockerId ? (
               <Button
                 size="sm"
+                variant="secondary"
                 disabled={!canEdit}
+                aria-describedby={canEdit ? undefined : 'reset-why-not'}
                 data-testid="issue-code"
                 onClick={() =>
                   void act(async () => {
@@ -623,7 +1023,9 @@ export function ResetList({
             ) : (
               <Button
                 size="sm"
+                variant="secondary"
                 disabled={!canEdit}
+                aria-describedby={canEdit ? undefined : 'reset-why-not'}
                 onClick={() =>
                   void act(async () => {
                     await call('codes.resetDone', { lockId: t.lockId })

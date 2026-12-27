@@ -11,6 +11,8 @@ import type { ParsedFile } from './parse'
 
 export const PARSE_LIMITS = { memoryMb: 1024, timeMs: 2 * 60 * 1000 }
 
+type FromWorker = { ok: true; file: ParsedFile; soFar?: true } | { ok: false; message: string }
+
 /** The built worker, beside the main process bundle (electron.vite.config.ts). */
 export const importWorkerPath = (): string => join(__dirname, 'importWorker.cjs')
 
@@ -29,6 +31,8 @@ export function parseInWorker(
       resourceLimits: { maxOldGenerationSizeMb: limits.memoryMb }
     })
     let settled = false
+    // What was read before a second look at a long file (parse.ts), marked as cut off.
+    let soFar: ParsedFile | null = null
     const finish = (fn: () => void): void => {
       if (settled) return
       settled = true
@@ -36,19 +40,20 @@ export function parseInWorker(
       fn()
       void worker.terminate()
     }
-    const timer = setTimeout(() => finish(() => reject(new Error(tooBig(name)))), limits.timeMs)
-    worker.once('message', (m: { ok: true; file: ParsedFile } | { ok: false; message: string }) =>
-      finish(() => (m.ok ? resolve(m.file) : reject(new Error(m.message))))
-    )
-    worker.once('error', (error: Error & { code?: string }) =>
-      finish(() =>
-        reject(
-          error.code === 'ERR_WORKER_OUT_OF_MEMORY'
-            ? new Error(tooBig(name))
-            : new Error(`"${name}" could not be read (${error.message}).`)
-        )
-      )
-    )
-    worker.once('exit', () => finish(() => reject(new Error(tooBig(name)))))
+    const stopped = (why: string): void =>
+      finish(() => (soFar ? resolve(soFar) : reject(new Error(why))))
+    const timer = setTimeout(() => stopped(tooBig(name)), limits.timeMs)
+    worker.on('message', (m: FromWorker) => {
+      if (m.ok && m.soFar) soFar = m.file
+      else finish(() => (m.ok ? resolve(m.file) : reject(new Error(m.message))))
+    })
+    // A failure can arrive before rows sent earlier, so it is only noted here. Node
+    // delivers everything the worker sent before 'exit', which always follows.
+    let why = tooBig(name)
+    worker.once('error', (error: Error & { code?: string }) => {
+      if (error.code !== 'ERR_WORKER_OUT_OF_MEMORY')
+        why = `"${name}" could not be read (${error.message}).`
+    })
+    worker.once('exit', () => stopped(why))
   })
 }

@@ -3,7 +3,7 @@ import { LogoFactsSchema } from './logo'
 import type { FilePreview, ImportAnalysis, ImportOptions, ImportResult } from './importTypes'
 import { IMPORT_FIELDS } from './importTypes'
 import type { AreaView, LockerView, SchoolProfile } from './locations'
-import type { ExclusionView, GroupView, StudentCounts, StudentView } from './students'
+import type { ExclusionView, GroupView, MarkedLeft, StudentCounts, StudentView } from './students'
 import { AllocationPlanSchema, type AllocationPlan, type DraftView } from './allocation'
 import {
   CodeRulesSchema,
@@ -33,7 +33,7 @@ import {
   type LetterPreview,
   type LetterTemplate
 } from './letters'
-import { LOCK_TYPES, LockDefaultsSchema, type LockDefaults } from './locks'
+import { LOCK_TYPES, LockDefaultsSchema, OLD_LOCK_OUTCOMES, type LockDefaults } from './locks'
 import { ReportRequestSchema, type ReportPreview } from './reports'
 import type { RolloverStatus, SelfResetGroup } from './rollover'
 import { KEY_EVENTS, type KeyInfo } from './keys'
@@ -248,12 +248,29 @@ export const rpcParams = {
   'codes.issue': z.object({ lockerId: id }),
   'codes.setFixed': z.object({
     lockerId: id,
+    /** The lock the person was shown. The window always sends it, so a change is refused
+     *  when that lock has since been replaced, here or in another version of the file. */
+    lockId: id.optional(),
     code: z.string().trim().min(1).max(20),
+    serial: z.string().max(60).nullable()
+  }),
+  'locks.replace': z.object({
+    lockerId: id,
+    /** As for codes.setFixed. */
+    lockId: id.optional(),
+    old: z.enum(OLD_LOCK_OUTCOMES),
+    lock: LockDefaultsSchema.refine((l) => l.type !== 'none', 'Choose the kind of the new lock.'),
+    /** Only for a fixed-code padlock; null when its code is recorded later. */
+    code: z.string().trim().min(1).max(20).nullable(),
     serial: z.string().max(60).nullable()
   }),
   'allocation.plan.get': z.object({}),
   'allocation.plan.set': z.object({ plan: AllocationPlanSchema }),
-  'allocation.draft': z.object({ plan: AllocationPlanSchema }),
+  'allocation.draft': z.object({
+    plan: AllocationPlanSchema,
+    /** Not part of the saved plan: possible leavers are left out each time unless asked for. */
+    includePossibleLeavers: z.boolean().default(false)
+  }),
   'allocation.commit': z.object({
     assignments: z.array(z.object({ studentId: id, lockerId: id })).max(10_000),
     issueCodes: z.boolean()
@@ -265,6 +282,13 @@ export const rpcParams = {
     studentId: id,
     left: z.boolean(),
     reason: z.string().max(200).optional()
+  }),
+  'students.markLeft': z.object({
+    /** The students as listed to the person who confirmed, each with the locker shown for them. */
+    students: z
+      .array(z.object({ id, lockerId: id.nullable() }))
+      .min(1)
+      .max(10_000)
   }),
   'student.move': z.object({ studentId: id, lockerId: id, reason: z.string().max(200).optional() }),
   'student.swap': z.object({
@@ -425,6 +449,8 @@ export interface RpcResults {
   'codes.recode': { code: string | null }
   'codes.issue': { code: string | null }
   'codes.setFixed': null
+  /** `issued` is true when the holder got a new code, shown or withheld by the PIN. */
+  'locks.replace': { code: string | null; issued: boolean }
   'allocation.plan.get': AllocationPlan
   'allocation.plan.set': AllocationPlan
   'allocation.draft': DraftView
@@ -436,6 +462,7 @@ export interface RpcResults {
   }
   'student.assign': { code: string | null; lockerNumber: string }
   'student.release': null
+  'students.markLeft': MarkedLeft
   'student.move': { code: string | null; lockerNumber: string }
   'student.swap': null
   'history.list': HistoryEntryView[]

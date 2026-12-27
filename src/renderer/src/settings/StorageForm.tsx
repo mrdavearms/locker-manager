@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Skeleton } from '@renderer/components/Skeleton'
 import { FolderOpen, Lock } from 'lucide-react'
 import {
   DEFAULT_BACKUP_RULES,
@@ -34,7 +35,12 @@ export function StorageForm(): React.JSX.Element {
       cancelled = true
     }
   }, [revision])
-  if (!view) return <SectionCard title="Storage">Loading…</SectionCard>
+  if (!view)
+    return (
+      <SectionCard title="Storage">
+        <Skeleton />
+      </SectionCard>
+    )
   const r = draft ?? view.rules
   const valid =
     (Object.keys(LIMITS) as (keyof FullBackupRules)[]).every(

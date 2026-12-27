@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { cn } from '@renderer/lib/cn'
+import { Skeleton } from '@renderer/components/Skeleton'
+import { EmptyState } from '@renderer/components/EmptyState'
 import { Redo2, Search, Undo2 } from 'lucide-react'
 import type { RecordRestorePreview } from '@shared/history'
 import { Banner } from '@renderer/components/Banner'
@@ -19,7 +22,10 @@ export function HistoryScreen({ state }: { state: OpenFileState }): React.JSX.El
     label: string
     preview: RecordRestorePreview
   } | null>(null)
-  const { data: entries } = useRpc('history.list', { limit, ...(search.trim() ? { search } : {}) })
+  const { data: entries, error } = useRpc('history.list', {
+    limit,
+    ...(search.trim() ? { search } : {})
+  })
   const run = (fn: () => Promise<{ ok: boolean; message?: string }>): Promise<unknown> =>
     act(async () => {
       const r = await fn()
@@ -69,7 +75,20 @@ export function HistoryScreen({ state }: { state: OpenFileState }): React.JSX.El
         />
       </label>
       <div className="card overflow-hidden">
-        <table className="w-full text-sm">
+        {!entries && !error && <Skeleton lines={8} className="p-5" />}
+        {entries?.length === 0 && (
+          <EmptyState
+            icon={Search}
+            title={
+              search.trim() ? `No changes match “${search.trim()}”` : 'Nothing in the history yet'
+            }
+          >
+            {search.trim()
+              ? 'Try a name, a person or a locker number.'
+              : 'Each change to the file is listed here.'}
+          </EmptyState>
+        )}
+        <table className={cn('w-full text-sm', !entries?.length && 'hidden')}>
           <thead className="bg-surface-muted text-left text-ink-muted">
             <tr>
               <th className="px-4 py-2.5 font-semibold">When</th>

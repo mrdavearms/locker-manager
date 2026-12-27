@@ -5,6 +5,7 @@ import ExcelJS from 'exceljs'
 import { build } from 'esbuild'
 import JSZip from 'jszip'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { pastedFile } from '../../../src/main/import/parse'
 import { parseInWorker } from '../../../src/main/import/parseInWorker'
 
 // A small crafted spreadsheet made ExcelJS or SheetJS build millions of cells before
@@ -53,6 +54,24 @@ describe('reading an import file in a worker', () => {
     ])
   })
 
+  it('reads a pasted table, and says when a list was cut off', async () => {
+    const { name, bytes } = pastedFile('Student ID\tFirst name\nSYN001\tZoë')
+    const pasted = await parseInWorker(workerJs, name, bytes, limits)
+    expect(pasted).toMatchObject({ fileName: 'Pasted table', encoding: 'utf-8' })
+    expect(pasted.sheets[0]).toEqual({
+      name: 'Pasted table',
+      rows: [
+        ['Student ID', 'First name'],
+        ['SYN001', 'Zoë']
+      ],
+      truncated: false
+    })
+    const long = pastedFile('SYN001\tAlex\n'.repeat(20_001))
+    const cut = await parseInWorker(workerJs, long.name, long.bytes, limits)
+    expect(cut.sheets[0]!.rows).toHaveLength(20_000)
+    expect(cut.sheets[0]!.truncated).toBe(true)
+  })
+
   it('stops a workbook with one huge merged range, with a plain message', async () => {
     const bomb = await workbook((x) =>
       x.replace(
@@ -73,6 +92,25 @@ describe('reading an import file in a worker', () => {
     await expect(parseInWorker(workerJs, 'bomb.ods', ods, limits)).rejects.toThrow(
       /too large or too complicated/
     )
+  }, 60_000)
+
+  it('a short list with a crafted huge part far below it is read, and marked as cut off', async () => {
+    // Row 20,001 is blank, so the whole file is looked at; that must stop only the worker.
+    const row = (n: number, cell: string): string =>
+      `<table:table-row table:number-rows-repeated="${n}">${cell}</table:table-row>`
+    const text = (cols: number, t: string): string =>
+      `<table:table-cell table:number-columns-repeated="${cols}" office:value-type="string"><text:p>${t}</text:p></table:table-cell>`
+    const ods = new TextEncoder().encode(
+      `<?xml version="1.0"?><office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:mimetype="application/vnd.oasis.opendocument.spreadsheet"><office:body><office:spreadsheet><table:table table:name="SYNTHETIC">${row(1, text(1, 'SYN1') + text(1, 'Alex')).repeat(2)}${row(30_000, '<table:table-cell/>')}${row(20_000, text(16_000, 'x'))}</table:table></office:spreadsheet></office:body></office:document>`
+    )
+    const file = await parseInWorker(workerJs, 'far.ods', ods, limits)
+    expect(file.sheets[0]).toMatchObject({
+      rows: [
+        ['SYN1', 'Alex'],
+        ['SYN1', 'Alex']
+      ],
+      truncated: true
+    })
   }, 60_000)
 
   it('passes on the reader’s own message for a file it refuses', async () => {

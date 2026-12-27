@@ -23,11 +23,16 @@
     "playwright.config.ts",
     "vitest.config.ts",
     "vitest.electron.config.ts",
+    "vitest.perf.config.ts",
+    "playwright.screens.config.ts",
     "src/main/**/*.ts",
     "src/preload/**/*.ts",
     "src/shared/**/*.ts",
     "tests/unit/**/*.ts",
+    "tests/crash/**/*.ts",
     "tests/e2e/**/*.ts",
-    "tests/electron/**/*.ts"
+    "tests/electron/**/*.ts",
+    "tests/perf/**/*.ts",
+    "tests/screens/**/*.ts"
   ]
 }

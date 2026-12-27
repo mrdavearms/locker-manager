@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import type { ConflictView } from '@shared/fileState'
 import { Button } from './Button'
+import { Checkbox } from './Choice'
 import { Modal } from './Modal'
 import { VersionCard } from './VersionCard'
 import { describeAction, formatWhen } from '@renderer/lib/format'
@@ -99,8 +100,7 @@ export function ConflictDialog({ conflict, canEdit, onMerged }: Props): React.JS
                     c.canAdd ? 'flex items-center gap-2' : 'flex items-center gap-2 text-ink-muted'
                   }
                 >
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     disabled={!c.canAdd}
                     checked={c.canAdd && picked.has(c.index)}
                     onChange={(e) => {

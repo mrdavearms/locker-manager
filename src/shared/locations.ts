@@ -34,7 +34,13 @@ export interface LockerView {
   status: 'in_service' | 'out_of_service' | 'reserved'
   outOfServiceReason: string | null
   notes: string | null
+  /** The lock on it now, never one that was replaced. */
+  lockId: string | null
+  lockSerial: string | null
   lockType: LockType | null
+  /** How many numbers its code has, and how far each dial goes. null for a lock with no code. */
+  lockDials: number | null
+  lockPositionsPerDial: number | null
   codeStatus: string | null
   /** Current holders (names only; codes never cross here). */
   holders: { studentId: string; name: string; group: string | null }[]

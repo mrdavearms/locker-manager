@@ -3,6 +3,7 @@ import { brand } from '@shared/brand'
 import { Banner } from '@renderer/components/Banner'
 import { Button } from '@renderer/components/Button'
 import { formatWhen } from '@renderer/lib/format'
+import { readOnlyDetail } from '@renderer/lib/readOnlyWording'
 import { useRegistration } from '@renderer/lib/registration'
 import type { OpenFileState } from '@renderer/lib/useFileState'
 
@@ -86,19 +87,7 @@ export function ReadOnlyBanner({ state, onError }: Props): React.JSX.Element | n
         ) : undefined
       }
     >
-      {ro.canStartEditing ? (
-        'You can start editing now.'
-      ) : ro.canTakeOver ? (
-        <>
-          Their computer has not been heard from since {formatWhen(holder?.heartbeatAt)}. If you are
-          sure they are not working on it, you can take over. Anything they had not saved stays on
-          their computer as a backup.
-        </>
-      ) : ro.reason === 'lost_lock' ? (
-        'You can still look things up and print lists, but not show codes or print letters. Anything you had not saved was kept as a backup.'
-      ) : (
-        'You can look things up and print lists, but not change anything, show codes or print letters. Every code shown is recorded, and only the editing computer can record it. This updates by itself when they save.'
-      )}
+      {readOnlyDetail(ro, state.unsavedOnlyHere)}
     </Banner>
   )
 }

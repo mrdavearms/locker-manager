@@ -14,6 +14,14 @@ const RecentSchema = z.object({
   schoolName: z.string().optional()
 })
 
+const PinTriesSchema = z.object({
+  failures: z.number().int().min(0),
+  /** Milliseconds since 1970; 0 when there is no wait. */
+  waitUntil: z.number().min(0)
+})
+/** Wrong tries at one PIN on this computer. Never holds a PIN or "unlocked". */
+export type PinTries = z.infer<typeof PinTriesSchema>
+
 // Every field falls back to its default on its own: one unexpected value (a newer
 // copy's version number, a hand edit) must never wipe the operator name and recent files.
 export const PrefsSchema = z.object({
@@ -34,7 +42,9 @@ export const PrefsSchema = z.object({
   /** The printer nudge last chosen for labels on this computer. */
   printerNudge: z.string().nullable().default(null).catch(null),
   /** The registration key entered on this computer (the school's file and IT can hold others). */
-  registrationKey: z.string().nullable().default(null).catch(null)
+  registrationKey: z.string().nullable().default(null).catch(null),
+  /** Wrong PIN tries, named by a one-way key (triesKey in privacy.ts), kept across restarts. */
+  pinTries: z.record(z.string(), PinTriesSchema).default({}).catch({})
 })
 export type Prefs = z.infer<typeof PrefsSchema>
 
@@ -79,12 +89,28 @@ export class Preferences {
    */
   update(fn: (p: Prefs) => Prefs): Promise<Prefs> {
     this.data = PrefsSchema.parse(fn(structuredClone(this.data)))
-    const write = this.writing.then(() => this.write())
-    this.writing = write.catch(() => undefined)
+    const write = this.writes.then(() => this.write())
+    this.unwritten++
+    this.writes = write
+      .catch(() => undefined)
+      .finally(() => {
+        this.unwritten--
+      })
     return write
   }
 
-  private writing: Promise<unknown> = Promise.resolve()
+  private writes: Promise<unknown> = Promise.resolve()
+  private unwritten = 0
+
+  /** True while a change has not reached the disk (or failed to) yet. */
+  get writing(): boolean {
+    return this.unwritten > 0
+  }
+
+  /** Waits for the changes made so far to be written, for `limitMs` at most. Never throws. */
+  async flush(limitMs: number): Promise<void> {
+    await Promise.race([this.writes, sleep(limitMs)])
+  }
 
   private async write(): Promise<Prefs> {
     const data = this.data
@@ -120,6 +146,17 @@ export class Preferences {
 
   async forgetRecent(path: string): Promise<void> {
     await this.update((p) => ({ ...p, recentFiles: p.recentFiles.filter((r) => r.path !== path) }))
+  }
+
+  pinTries(key: string): PinTries | undefined {
+    return this.data.pinTries[key]
+  }
+
+  async setPinTries(key: string, tries: PinTries | null): Promise<void> {
+    await this.update((p) => {
+      const others = Object.entries(p.pinTries).filter(([k]) => k !== key)
+      return { ...p, pinTries: Object.fromEntries(tries ? [...others, [key, tries]] : others) }
+    })
   }
 
   /** `copyKey` is the copy's name, size and time (DataFileSession.ignoreKey). */
