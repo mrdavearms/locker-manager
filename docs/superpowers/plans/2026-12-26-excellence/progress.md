@@ -116,3 +116,18 @@ after this point is proven by unit tests only; the final report must say so.
   `parseInWorker.ts`: a worker's failure can overtake the rows it sent first (52 of 1,600 tries on
   Node 22). Fixed by deciding at the worker's `exit`. Cause 2: the picture script wanted the whole
   draft heading in view and got 99.1% (pixel rounding); it now asks for 90%.
+
+## Finished: the fifth GitHub run, read 27 Dec 2026
+
+- Run 51925047076 for 6f75ad8 passed first time: all five jobs. End-to-end tests: 106 passed on
+  the Mac; 105 passed and 1 skipped on Windows. Unit tests: 926 on the Mac; 923 passed and 3
+  Mac-only skipped on Windows and Linux. Registration service: 36 passed.
+- The tested commit matches the work branch at 0d4d93d except for `waiting-on-dave.md`, which is
+  kept private.
+- All 33 pictures looked at, light and dark, and copied to `screens-out/after/`. No new faults.
+  "218 in use, 8 spare, 3 out of service or reserved" adds to 229 for 228 lockers on purpose: a
+  reserved locker that a student still holds is counted in both (tested in `lockerState.test.ts`).
+- Not done: a self-test of a packaged app, real printers, a school PC, a real shared folder.
+  Merging and releasing are Dave's.
+- Released on 27 Dec 2026 as v0.14.0 (851cb70, bd5ea80). Pull request 16 was closed, not merged: the
+  same files went to `main` as one commit.
