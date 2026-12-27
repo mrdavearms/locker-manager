@@ -429,10 +429,9 @@ itself: open, save, undo, restore, backups, printing and updates.
 
 ## Current status
 
-v0.13.4 is out. The work in docs/superpowers/plans/2026-12-26-excellence/ (file safety,
-privacy and import fixes, accessibility, screen design, leavers, fixed-code padlocks,
-Replace this lock) is on `excellence/integration` and is not released; its progress.md
-says what is checked and what is still to do.
+v0.14.0 holds the work in docs/superpowers/plans/2026-12-26-excellence/ (file safety, privacy
+and import fixes, accessibility, screen design, leavers, fixed-code padlocks, Replace this
+lock); its progress.md says what was checked and what is still to do.
 
 Milestones M1 to M8, the review fixes and the simple-schools work are built; their history
 is in docs/history.md. 1.0 waits for Dave's hand checks: a real label sheet on a laser
